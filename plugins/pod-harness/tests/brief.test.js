@@ -7,7 +7,7 @@ const { APP, WEB, podHome, podConfig } = require('./helpers');
 const store = require('../scripts/lib/store.js');
 const { createTask, taskDir, stageFile } = require('../scripts/lib/taskstore.js');
 const { withKeys } = require('../scripts/lib/workorder.js');
-const { policiesFor, renderBrief, writeBrief } = require('../scripts/lib/brief.js');
+const { policiesFor, renderBrief, writeBrief, leftOpen } = require('../scripts/lib/brief.js');
 
 const POLICIES = [
   { id: 'pod-tests', statement: 'Every change comes with a unit test.', applies_to: 'build', check: 'review' },
@@ -44,6 +44,13 @@ function fixture(id = '362525', stateChange = {}) {
   const ctx = (extra = {}) => ({ config, state, dir, platform: 'win32', order: ORDER, model: 'sonnet', inputs: { notes: [], reports: [] }, ...extra });
   return { h, config, dir, state, ctx, entries: withKeys(ORDER) };
 }
+// The sentence above the questions the developer left open, by the kind of agent.
+const OPEN = {
+  orchestrator: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Plan what can be built without them. If no plan is possible without an answer, put the question in the work order again:',
+  reviewer: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with `Needs an answer: yes`:',
+  other: 'The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:',
+};
+const SINCE = 'The developer left these open earlier and has answered since. Where a note above answers one, it is decided. The rest are still open: do not decide them yourself:';
 const above = (text) => text.slice(0, text.indexOf('## Task'));
 const section = (text, name) => { const from = text.indexOf(`## ${name}`); const to = text.indexOf('\n## ', from + 1); return text.slice(from, to === -1 ? undefined : to); };
 
@@ -304,10 +311,9 @@ test('every brief but the Explorer\'s names what the developer decided, below "#
     const text = renderBrief(kind, f.ctx({ state: { ...f.state, decisions }, ...extra }));
     const task = section(text, 'Task');
     assert.ok(task.includes(`The developer answered these. Read them. They are decided. Do not ask them again:\n- \`${note}\`, the answer to \`${asked}\`\n`), kind);
-    // A question left open is nobody's to decide but the developer's. Only the Orchestrator may put it again.
-    const open = kind === 'orchestrator'
-      ? 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Plan what can be built without them. If no plan is possible without an answer, put the question in the work order again:'
-      : 'The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:';
+    // A question left open is nobody's to decide but the developer's. The Orchestrator and the Reviewer, whose
+    // plan or verdict can depend on the answer, may put it again.
+    const open = OPEN[kind] || OPEN.other;
     assert.ok(task.includes(`${open}\n- Which wording do you want?\n- Should the old text stay?\n\n`), kind);
     assert.equal(above(text).includes('Do not ask them again'), false, kind);
     assert.equal(text.includes('payment table'), false, `${kind}: a question the developer never saw is not called seen`);
@@ -317,4 +323,40 @@ test('every brief but the Explorer\'s names what the developer decided, below "#
   }
   const explorer = renderBrief('explorer', f.ctx({ state: { ...f.state, decisions } }));
   assert.equal(explorer.includes('Do not ask them again') || explorer.includes('chose to go on'), false);
+});
+
+test('leftOpen splits what was left open around the last answer', () => {
+  const answer = { kind: 'answer', stage: 'review', note: 'change-1.md', question: 'q.md' };
+  const first = { kind: 'left-open', stage: 'review', questions: ['Keep the old text?'] };
+  const second = { kind: 'left-open', stage: 'build', questions: ['keep the  old text?', 'Which colour?', 'which colour?'] };
+  assert.deepEqual(leftOpen({ decisions: [first, answer] }), { earlier: ['Keep the old text?'], open: [] });
+  assert.deepEqual(leftOpen({ decisions: [first, answer, second] }), { earlier: [], open: ['keep the  old text?', 'Which colour?'] });
+  assert.deepEqual(leftOpen({ decisions: [answer, first] }), { earlier: [], open: ['Keep the old text?'] });
+  assert.deepEqual(leftOpen({}), { earlier: [], open: [] }, 'a task started before 0.2.2 has no list');
+  assert.deepEqual(leftOpen({ decisions: [{ kind: 'not-asked', stage: 'build', questions: ['Never seen?'] }] }), { earlier: [], open: [] });
+});
+
+test('a question left open before a later answer is listed as answered since', () => {
+  const f = fixture();
+  const note = path.join(f.dir, 'change-1.md');
+  const answer = { kind: 'answer', stage: 'review', note, question: stageFile(f.dir, 'review', 'checkpoint', 2, 'md') };
+  const first = { kind: 'left-open', stage: 'review', questions: ['Keep the old text?'], question: stageFile(f.dir, 'review', 'checkpoint', 1, 'md') };
+  const later = { kind: 'left-open', stage: 'build', questions: ['Which colour?'], question: stageFile(f.dir, 'build', 'checkpoint', 3, 'md') };
+  for (const [kind, extra] of [['orchestrator', {}], ['build', { entry: f.entries[0] }], ['tester', {}], ['reviewer', {}]]) {
+    const closed = section(renderBrief(kind, f.ctx({ state: { ...f.state, decisions: [first, answer] }, ...extra })), 'Task');
+    assert.ok(closed.includes('Do not ask them again:\n- `' + note + '`'), kind);
+    assert.ok(closed.includes(`${SINCE}\n- Keep the old text?\n\n`), kind);
+    assert.equal(closed.includes('chose to go on without answering'), false, `${kind}: nothing is open after the answer`);
+    const both = section(renderBrief(kind, f.ctx({ state: { ...f.state, decisions: [first, answer, later] }, ...extra })), 'Task');
+    assert.ok(both.includes(`${SINCE}\n- Keep the old text?\n${OPEN[kind] || OPEN.other}\n- Which colour?\n\n`), kind);
+  }
+});
+
+test('the Reviewer\'s brief names both marker lines, and the Orchestrator\'s says a choice is a question', () => {
+  const f = fixture();
+  const reviewer = section(renderBrief('reviewer', f.ctx()), 'Your part');
+  assert.ok(reviewer.includes('End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`.'));
+  const orchestrator = section(renderBrief('orchestrator', f.ctx()), 'Your part');
+  assert.ok(orchestrator.includes('- risks: what could go wrong. Never a choice you made. When the job can be built in two ways that behave differently for a user, that is a question: write it under questions and say which way the work order takes.'));
+  assert.equal(section(renderBrief('tester', f.ctx()), 'Your part').includes('Needs an answer'), false);
 });
