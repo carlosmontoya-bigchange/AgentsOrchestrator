@@ -174,7 +174,7 @@ test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
   assert.match(text, /This is version 0\.2\.4/);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
-  assert.match(text, /The first step of a task says which mode the harness read\./);
+  assert.match(text, /A task says which mode the harness read once its first agent has started\./);
   assert.match(text, /\*\*What you decided\.\*\*[^\n]*none asks it again[^\n]*once for each work order/);
   assert.match(text, /\*\*A loop that stops changing\.\*\*[^\n]*changes nothing[^\n]*always shown[^\n]*never decided by an agent/);
   assert.match(text, /Needs you/);

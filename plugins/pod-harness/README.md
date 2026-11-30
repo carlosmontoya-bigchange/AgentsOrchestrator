@@ -37,7 +37,7 @@ The harness has no approval switch of its own, and it never asks you to type an 
 - Manual and Accept edits: every checkpoint is asked. Auto: only when there is something to decide. Plan: Claude's own plan approval. Bypass permissions: nothing is asked, and it is logged.
 - A pod that needs a hard rule lists it under `Delivery` as `never` or `always_ask`, in Claude Code's permission rule syntax. The set-up offers to add those rules to your own Claude Code settings, where they hold in every mode.
 
-Four more checkpoints always exist: a task that grew, a stage that used its budget, something a policy needs your yes for, and a task that cannot go on by itself ("Needs you"). The first step of a task says which mode the harness read. If the mode cannot be read, every checkpoint is asked. You can tell the session to ask nothing for one task. Every checkpoint, asked or not, is written to the task's `approvals.log`.
+Four more checkpoints always exist: a task that grew, a stage that used its budget, something a policy needs your yes for, and a task that cannot go on by itself ("Needs you"). A task says which mode the harness read once its first agent has started. If the mode cannot be read, every checkpoint is asked. You can tell the session to ask nothing for one task. Every checkpoint, asked or not, is written to the task's `approvals.log`.
 
 ## How a task runs
 

@@ -28,8 +28,8 @@ const GRACE_MS = 30 * 1000;
 const STILL_WORKING = 'The agents are still working. Run next again when every agent of the wave has finished.';
 const MODE_NOTE = 'The permission mode could not be read, so every checkpoint is asked. To ask nothing for this task, say so.';
 const NOT_DONE = 'Not done by the harness in this version: commit, push, pull request, tracker update.';
-// What the recorded mode means for the task, in the app's own names. Said once, before the first stage, while
-// the developer can still switch. A mode that cannot be read has its own note, at the first question.
+// What the recorded mode means for the task, in the app's own names. Said once, at the first step that can
+// read it. A mode that cannot be read has its own note, at the first question.
 const NOTHING_ASKED = 'Nothing is asked. A task that needs you waits as blocked.';
 const MODE_LINE = {
   default: 'Mode: Manual. Every checkpoint is asked.',
@@ -233,10 +233,10 @@ function raise(c, { checkpoint, headline, ask, detail, report, affected, next, q
 
 // The task cannot go on by itself. reason: one sentence on why. then: given only when going on without an
 // answer makes sense, with next saying what that does.
-function needsYou(c, reason, { headline, questions = [], notes = [], report, then, next, change }) {
+function needsYou(c, reason, { headline, questions = [], open, notes = [], report, then, next, change }) {
   return raise(c, {
     checkpoint: 'needs_you', headline, ask: 'What should happen?', detail: reason, report, affected: affects(c, Object.keys(c.state.repos)),
-    next: next || 'Nothing runs until you answer.', questions, notes, then, change, again: AGAIN[change.stage],
+    next: next || 'Nothing runs until you answer.', questions, open, notes, then, change, again: AGAIN[change.stage],
   });
 }
 
@@ -332,14 +332,16 @@ function understandWaiting(c) {
   const agents = withKeys(order).map((a) => `${a.key} in ${repoOf(c, a.repo).name}`).join(', ');
   const facts = [`Size ${order.size}: ${order.summary}`, `Build agents: ${agents}.`, ...found];
   // Not a question, but a decision the developer should see once: it stays among the questions, so Auto asks.
-  const asks = [...order.questions];
-  if (order.size !== 'S') asks.push(`The Design and Plan stages are not in this version: this ${order.size} task goes from the work order straight to Build.`);
+  // A Continue does not leave it open: only a real question is kept as passed over.
+  const notice = order.size === 'S' ? null : `The Design and Plan stages are not in this version: this ${order.size} task goes from the work order straight to Build.`;
+  const asks = [...order.questions, ...(notice ? [notice] : [])];
   const report = stageReport(c, 'understand', entries, facts, asks, [], `Build: ${agents}.`);
   const grew = old !== null && RANK.indexOf(order.size) > RANK.indexOf(old);
+  const questions = shown(order.questions, report, asks);
   return raise(c, {
     checkpoint: grew || replanned ? 'task_grew' : 'work_order',
     headline: replanned ? 'a new plan after the tests kept failing' : grew ? `from ${old} to ${order.size}` : `size ${order.size}`, ask: 'Start Build?', detail: order.summary,
-    report: report.file, affected: affects(c, order.repos), next: `Build starts: ${agents}.`, questions: shown(order.questions, report, asks), notes: report.notes,
+    report: report.file, affected: affects(c, order.repos), next: `Build starts: ${agents}.`, questions, open: questions.filter((q) => q !== notice), notes: report.notes,
     // A change to such a plan is planned with the failing tests before it, and its plan is shown too.
     then: { stage: 'build', step: 'ready' }, change: { stage: 'understand', step: 'ready', ...(replanned ? { fix: evidence } : {}) },
   });
@@ -395,10 +397,11 @@ function buildWaiting(c) {
     const { branch, base } = state.repos[id];
     return { id, name: repo.name, path: repo.path, branch, base, ...measureRepo(repo, base, never) };
   });
-  // A missing answer counts as yes. Once a round says yes the task's change stays sensitive: a later round
-  // that only adds a test would say no for the same product change.
-  if (!got.items.every((i) => i.report.markers.sensitive === 'no')) state.sensitive = true;
-  const sensitive = state.sensitive ? 'yes' : 'no';
+  // Once a round says yes the task's change stays sensitive: a later round that only adds a test would say no
+  // for the same product change. A missing answer counts as yes for its own round only.
+  const said = got.items.map((i) => i.report.markers.sensitive);
+  if (said.includes('yes')) state.sensitive = true;
+  const sensitive = state.sensitive || !said.every((s) => s === 'no') ? 'yes' : 'no';
   const judged = state.path === 'fast' ? judgeTrivial(measures, c.config.trivial, sensitive) : null;
   writeFileAtomic(tasks.stageFile(dir, 'build', 'diff', state.round.build, 'json'), JSON.stringify({ repos: measures, trivial: judged }, null, 2) + '\n');
 
@@ -535,8 +538,9 @@ function finishTest(c, items) {
   }
   // The whole loop is used up. Going on to Review with the failure on record is a real choice: the developer
   // may know that the failure is not this change's.
+  // What the run skipped is shown, but a Continue leaves only the Tester's own questions open.
   return needsYou(c, 'The tests still fail after two returns to Build and a new plan from the Orchestrator.', {
-    headline: 'the tests still fail', questions: report.questions, notes: report.notes, report: report.file,
+    headline: 'the tests still fail', questions: report.questions, open: items.flatMap((i) => i.report.questions), notes: report.notes, report: report.file,
     then: after, next: `${title(after.stage)} starts, with the failing tests on record.`,
     change: { stage: 'build', step: 'ready', fix: evidence, reset: ['test', 'reroute'] },
   });
@@ -617,7 +621,8 @@ function reviewWaiting(c) {
   }
   return raise(c, {
     checkpoint: 'review_result', headline: approve ? 'approved' : 'changes asked', ask: approve ? 'Close the task?' : 'Run Build again?', report: report.file,
-    affected: affects(c, Object.keys(state.repos)), next, questions: report.questions, notes: report.notes,
+    // What the Test stage skipped is shown here, but only the Reviewer's own questions can be left open.
+    affected: affects(c, Object.keys(state.repos)), next, questions: report.questions, open: asks, notes: report.notes,
     then: approve ? { stage: 'close', step: 'ready' } : { stage: 'build', step: 'ready', bump: 'review', fix: findings },
     change: { stage: 'build', step: 'ready', ...(approve ? {} : { fix: findings }) },
   });
@@ -673,11 +678,14 @@ async function next(ctx) {
   if (state.status === 'stopped') state.status = 'running';
   if (state.asking) return done({ action: askAction(state.asking), say: `Checkpoint: ${state.asking.ask.header}.` });
 
-  // A task that was already under way when 0.2.4 came says nothing: its first stage is behind it.
-  if (!state.mode_said) {
-    state.mode_said = true;
+  // The hook first records the mode when the first agent starts, so the first step of a new task cannot read
+  // it: the line is said at the first step that can. A task that has passed a checkpoint says nothing.
+  if (!state.mode_said && state.asked.length === 0 && !state.quiet) {
     const line = MODE_LINE[recordedMode(c)];
-    if (line && !state.quiet && state.round.understand === 0 && state.round.build === 0) c.note = line;
+    if (line) {
+      state.mode_said = true;
+      c.note = line;
+    }
   }
 
   for (;;) {
