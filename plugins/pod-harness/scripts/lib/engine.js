@@ -28,6 +28,16 @@ const GRACE_MS = 30 * 1000;
 const STILL_WORKING = 'The agents are still working. Run next again when every agent of the wave has finished.';
 const MODE_NOTE = 'The permission mode could not be read, so every checkpoint is asked. To ask nothing for this task, say so.';
 const NOT_DONE = 'Not done by the harness in this version: commit, push, pull request, tracker update.';
+// What the recorded mode means for the task, in the app's own names. Said once, before the first stage, while
+// the developer can still switch. A mode that cannot be read has its own note, at the first question.
+const NOTHING_ASKED = 'Nothing is asked. A task that needs you waits as blocked.';
+const MODE_LINE = {
+  default: 'Mode: Manual. Every checkpoint is asked.',
+  acceptEdits: 'Mode: Accept edits. Every checkpoint is asked.',
+  auto: 'Mode: Auto. A checkpoint is asked only when there is something to decide.',
+  bypassPermissions: `Mode: Bypass permissions. ${NOTHING_ASKED}`,
+  dontAsk: `Mode: Don't ask. ${NOTHING_ASKED}`,
+};
 
 const title = (stage) => stage.charAt(0).toUpperCase() + stage.slice(1);
 const say = (stage, text) => `Stage ${STAGE_NUMBER[stage]} of 8, ${title(stage)}: ${text}`;
@@ -385,8 +395,10 @@ function buildWaiting(c) {
     const { branch, base } = state.repos[id];
     return { id, name: repo.name, path: repo.path, branch, base, ...measureRepo(repo, base, never) };
   });
-  // A missing answer counts as yes.
-  const sensitive = got.items.every((i) => i.report.markers.sensitive === 'no') ? 'no' : 'yes';
+  // A missing answer counts as yes. Once a round says yes the task's change stays sensitive: a later round
+  // that only adds a test would say no for the same product change.
+  if (!got.items.every((i) => i.report.markers.sensitive === 'no')) state.sensitive = true;
+  const sensitive = state.sensitive ? 'yes' : 'no';
   const judged = state.path === 'fast' ? judgeTrivial(measures, c.config.trivial, sensitive) : null;
   writeFileAtomic(tasks.stageFile(dir, 'build', 'diff', state.round.build, 'json'), JSON.stringify({ repos: measures, trivial: judged }, null, 2) + '\n');
 
@@ -660,6 +672,13 @@ async function next(ctx) {
 
   if (state.status === 'stopped') state.status = 'running';
   if (state.asking) return done({ action: askAction(state.asking), say: `Checkpoint: ${state.asking.ask.header}.` });
+
+  // A task that was already under way when 0.2.4 came says nothing: its first stage is behind it.
+  if (!state.mode_said) {
+    state.mode_said = true;
+    const line = MODE_LINE[recordedMode(c)];
+    if (line && !state.quiet && state.round.understand === 0 && state.round.build === 0) c.note = line;
+  }
 
   for (;;) {
     const step = STEPS[`${state.stage}.${state.step}`];

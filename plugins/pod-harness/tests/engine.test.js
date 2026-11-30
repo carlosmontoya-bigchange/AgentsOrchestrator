@@ -1613,3 +1613,58 @@ test('a review that asks after a question was passed over asks at once, and an a
   assert.equal(r.action.summary.includes('Left open so far'), false);
   assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`The rest are still open: do not decide them yourself:\n- ${WORDING}\n`));
 });
+
+// ---- the mode at the start, and a sensitive change stays one (0.2.4)
+
+const MODE_LINES = {
+  default: 'Mode: Manual. Every checkpoint is asked.',
+  acceptEdits: 'Mode: Accept edits. Every checkpoint is asked.',
+  auto: 'Mode: Auto. A checkpoint is asked only when there is something to decide.',
+  bypassPermissions: 'Mode: Bypass permissions. Nothing is asked. A task that needs you waits as blocked.',
+  dontAsk: 'Mode: Don\'t ask. Nothing is asked. A task that needs you waits as blocked.',
+};
+
+test('the first step says the mode the harness read, once', async () => {
+  for (const [mode, line] of Object.entries(MODE_LINES)) {
+    const t = await task(SMALL, { mode });
+    const first = await t.next();
+    assert.deepEqual([first.action.type, first.note], ['dispatch', line], mode);
+    t.later(60);
+    assert.equal((await t.next()).note, undefined, mode);
+  }
+});
+
+test('the mode is not said when it cannot be read or when the task asks nothing', async () => {
+  const unknown = await task(SMALL, { mode: null });
+  assert.equal((await unknown.next()).note, undefined);
+  const quiet = await task(SMALL, { mode: 'auto' });
+  await taskCli(quiet.h, 'quiet', quiet.id, 'on');
+  assert.equal((await quiet.next()).note, undefined);
+});
+
+test('the fast path says the mode at its first step, and a task that has already started does not', async () => {
+  const t = await task(TRIVIAL, { mode: 'auto' });
+  assert.equal((await t.next()).note, MODE_LINES.auto);
+  const state = t.state();
+  delete state.mode_said; // as a task that started on 0.2.3
+  writeState(t.dir, state);
+  build(t);
+  assert.equal((await t.next()).note, undefined);
+});
+
+test('a sensitive change stays one in a later round that says no', async () => {
+  const t = await task(SMALL);
+  await understood(t);
+  assert.equal((await t.next()).action.stage, 'build');
+  build(t, undefined, 'Sensitive change: yes');
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: changes' }));
+  t.answer((await t.next()).action.checkpoint, 'continue');
+  assert.equal((await t.next()).action.stage, 'build');
+  build(t);
+  const r = await t.next();
+  assert.ok(r.show[0].lines.includes('Sensitive change: yes.'), JSON.stringify(r.show[0].lines));
+  assert.equal(t.state().sensitive, true);
+});
