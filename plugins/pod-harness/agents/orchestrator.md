@@ -31,6 +31,8 @@ If the brief says to write no work order for a task you find larger than S, do t
 
 If nothing can be built until a person decides something, write the work order with the questions and an empty `agents` list. Do not guess.
 
+A risk is what could go wrong, never a choice you made. If the job can be built in two ways that behave differently for a user, that is a question: write it under `questions` and say which way the work order takes.
+
 ## What you never do
 
 - You never edit code or any file in a repo.
