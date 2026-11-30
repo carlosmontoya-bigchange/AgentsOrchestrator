@@ -139,7 +139,7 @@ For each repo that has a path, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.js" 
 
 This step offers rules for the developer's own Claude Code settings. Write a rule only on a yes: use the `update-config` skill if this session has it, otherwise show the rules for the developer to add by hand. Add nothing else.
 
-- **Allow rules.** Offer to allow the build and test commands that passed in step 6, so agents are not stopped by a permission prompt on every run (proposed: yes). List the exact commands the rules would allow. If nothing was proven, offer none. A rule in your user settings holds at once. A rule in a project settings file that did not exist before holds from the next session.
+- **Allow rules.** Offer to allow the build and test commands that passed in step 6, so agents are not stopped by a permission prompt on every run (proposed: yes). List the exact commands the rules would allow. If nothing was proven, offer none. If rules that already exist allow every proven command, say so in one line and offer none. A rule in your user settings holds at once. A rule in a project settings file that did not exist before holds from the next session.
 - **The pod's rules.** Run `show` and read `delivery.never` and `delivery.always_ask`. If both are empty, say nothing about them. Otherwise list them and offer to add them (proposed: yes): `delivery.never` as deny rules, `delivery.always_ask` as ask rules. Before you write one, say that both hold in every permission mode, Bypass permissions included: a "never" rule blocks the action, and an "always ask" rule shows Claude's own prompt.
 
 ### 8. Trivial paths

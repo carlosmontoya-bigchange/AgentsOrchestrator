@@ -94,14 +94,15 @@ function detectRepos(dir, opts = {}) {
 }
 
 // Two folders can hold the same remote (a linked worktree beside its main clone). Keeps one per remote:
-// the main clone if there is one, else the first by name. Says which folders it left out.
+// the main clone if there is one, else the first by name. Of two main clones, the one whose trunk can be
+// read goes first: a clone that never fetched has none. Says which folders it left out.
 function dedupeRepos(detected) {
   const duplicates = [];
   const ignored = new Set();
   for (const id of new Set(detected.map((d) => d.id).filter((x) => x !== null))) {
     const group = detected.filter((d) => d.id === id);
     if (group.length < 2) continue;
-    const kept = group.find((d) => !d.linked) || group[0];
+    const kept = group.find((d) => !d.linked && d.trunk) || group.find((d) => !d.linked) || group[0];
     const rest = group.filter((d) => d !== kept);
     rest.forEach((d) => ignored.add(d));
     duplicates.push({ id, kept: kept.path, ignored: rest.map((d) => d.path) });

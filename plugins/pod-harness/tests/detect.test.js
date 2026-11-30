@@ -57,6 +57,14 @@ test('two full clones of one remote: the first by name is kept', async () => {
   assert.deepEqual(dedupeRepos(detectRepos(ws)).duplicates, [{ id: 'github.com/org/solo', kept: a, ignored: [b] }]);
 });
 
+test('two full clones of one remote: the one whose trunk can be read is kept', async () => {
+  const empty = { id: 'x', name: 'a', path: 'a', linked: false, trunk: null }; // a clone that never fetched
+  const real = { id: 'x', name: 'b', path: 'b', linked: false, trunk: 'main' };
+  assert.deepEqual(dedupeRepos([empty, real]), { repos: [real], duplicates: [{ id: 'x', kept: 'b', ignored: ['a'] }] });
+  const worktree = { id: 'x', name: 'c', path: 'c', linked: true, trunk: 'main' };
+  assert.deepEqual(dedupeRepos([empty, worktree]).duplicates, [{ id: 'x', kept: 'a', ignored: ['c'] }], 'a main clone still goes before a linked worktree');
+});
+
 test('finds child repos in a path with a space, their remote, trunk and dotnet commands', async () => {
   const ws = tempDir();
   const app = makeRepo(ws, 'app', { remote: 'https://user@dev.azure.com/Org/Proj/_git/App.git', trunk: 'main', files: { 'App.slnx': '', 'App.sln': '', 'src/A.cs': '' } });

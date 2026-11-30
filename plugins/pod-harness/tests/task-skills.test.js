@@ -135,9 +135,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.3 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.4 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.3');
+  assert.equal(plugin.version, '0.2.4');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -164,6 +164,7 @@ test('resume passes the developer\'s words on, and a blocked task waits for an a
 
 test('setup says when a permission rule starts to hold, and shows only the globs that match', () => {
   assert.match(setupStep(7), /A rule in your user settings holds at once\. A rule in a project settings file that did not exist before holds from the next session\./);
+  assert.match(setupStep(7), /If rules that already exist allow every proven command, say so in one line and offer none\./);
   assert.match(setupStep(8), /only the globs that match at least one file/);
   assert.match(setupStep(8), /how many globs match nothing/);
   assert.equal(skill('setup').includes('open point'), false);
@@ -171,7 +172,9 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.3/);
+  assert.match(text, /This is version 0\.2\.4/);
+  assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
+  assert.match(text, /A task says which mode the harness read once its first agent has started\./);
   assert.match(text, /\*\*What you decided\.\*\*[^\n]*none asks it again[^\n]*once for each work order/);
   assert.match(text, /\*\*A loop that stops changing\.\*\*[^\n]*changes nothing[^\n]*always shown[^\n]*never decided by an agent/);
   assert.match(text, /Needs you/);

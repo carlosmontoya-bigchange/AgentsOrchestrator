@@ -12,7 +12,7 @@ const STAGE = { explorer: 'understand', orchestrator: 'understand', build: 'buil
 const MARKER = {
   build: 'End your Evidence section with one line: `Sensitive change: yes` or `Sensitive change: no`. Say yes when the change touches money, tax or payment logic, permissions or sign-in, or a contract other code depends on.',
   tester: 'End your Evidence section with one line: `Result: pass` or `Result: fail`.',
-  reviewer: 'End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`.',
+  reviewer: 'End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`.',
 };
 const MAX_FILES_LISTED = 60;
 
@@ -65,6 +65,7 @@ const WORK_ORDER_FORMAT = (teams) => [
   '- repo and repos: ids from the Repo section, exactly as written there.',
   '- effort and read are optional. effort is low, medium or high.',
   '- checks: what a script cannot check, for the Tester. questions: what a person must decide. If nothing can be built until a person answers, list the questions and leave "agents" empty.',
+  '- risks: what could go wrong. Never a choice you made. When the job can be built in two ways that behave differently for a user, that is a question: write it under questions and say which way the work order takes.',
 ];
 
 const CONTEXT_FORMAT = [
@@ -119,18 +120,36 @@ const list = (title, items) => (items.length ? [title, ...items.map((i) => `- ${
 
 // What the developer decided at a question holds for the rest of the task, so every later brief names it.
 // A task started before 0.2.2 has no list.
-// A question left open is nobody's to decide but the developer's. An agent works around it. Only the Orchestrator,
-// whose plan can depend on the answer, may put it to the developer again.
-const LEFT_OPEN = 'The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:';
-const LEFT_OPEN_PLAN = 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Plan what can be built without them. If no plan is possible without an answer, put the question in the work order again:';
+// A question left open is nobody's to decide but the developer's. An agent works around it. Only the Orchestrator
+// and the Reviewer, whose plan or verdict can depend on the answer, may put it to the developer again.
+const LEFT_OPEN = {
+  orchestrator: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Plan what can be built without them. If no plan is possible without an answer, put the question in the work order again:',
+  reviewer: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with `Needs an answer: yes`:',
+  other: 'The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:',
+};
+// No script can tell which question a note answers, so none is dropped: the agent reads the note.
+const ANSWERED_SINCE = 'The developer left these open earlier and has answered since. Where a note above answers one, it is decided. The rest are still open: do not decide them yourself:';
+
+const same = (line) => line.trim().toLowerCase().replace(/\s+/g, ' ');
+
+// The questions the developer passed over, around their last answer in words. open: left open since that
+// answer. earlier: left open before it, without a line that was left open again after it.
+function leftOpen(state) {
+  const all = records(state.decisions);
+  const last = all.map((d) => d.kind).lastIndexOf('answer');
+  const asked = (from, to) => unique(all.slice(from, to).filter((d) => d.kind === 'left-open').flatMap((d) => records(d.questions)));
+  const open = asked(last + 1);
+  const again = new Set(open.map(same));
+  return { earlier: asked(0, Math.max(last, 0)).filter((q) => !again.has(same(q))), open };
+}
 
 function decided(state, kind) {
-  const all = records(state.decisions);
-  const answers = all.filter((d) => d.kind === 'answer').map((d) => `${tick(d.note)}, the answer to ${tick(d.question)}`);
-  const open = unique(all.filter((d) => d.kind === 'left-open').flatMap((d) => records(d.questions)));
+  const answers = records(state.decisions).filter((d) => d.kind === 'answer').map((d) => `${tick(d.note)}, the answer to ${tick(d.question)}`);
+  const { earlier, open } = leftOpen(state);
   return [
     ...list('The developer answered these. Read them. They are decided. Do not ask them again:', answers),
-    ...list(kind === 'orchestrator' ? LEFT_OPEN_PLAN : LEFT_OPEN, open),
+    ...list(ANSWERED_SINCE, earlier),
+    ...list(LEFT_OPEN[kind] || LEFT_OPEN.other, open),
   ];
 }
 
@@ -227,4 +246,4 @@ function writeBrief(dir, stage, key, round, text) {
   return file;
 }
 
-module.exports = { policiesFor, renderBrief, writeBrief };
+module.exports = { policiesFor, renderBrief, writeBrief, leftOpen };

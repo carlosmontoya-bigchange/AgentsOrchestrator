@@ -1201,7 +1201,9 @@ test('a Build question left open with Continue is not asked again in a later rou
   await t.runTests();
   assert.equal((await t.next()).action.stage, 'review');
   const review = read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md'));
-  assert.ok(review.includes(leftOpen) && !review.includes('Which wording should the greeting have?'), 'the developer did not see the later question: no brief says so');
+  // The Reviewer has its own sentence since 0.2.4: it may put again a question that blocks its approval.
+  const forReview = `Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${WORDING}\n\n`;
+  assert.ok(review.includes(forReview) && !review.includes('Which wording should the greeting have?'), 'the developer did not see the later question: no brief says so');
   t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
   t.answer((await t.next()).action.checkpoint, 'continue');
   const { lines } = (await t.next()).action;
@@ -1487,4 +1489,260 @@ test('the work order written after the tests kept failing is asked in Auto, as T
   assert.deepEqual([r.action.type, r.action.checkpoint], ['ask', 'task_grew'], 'the plan the developer changed is shown too');
   t.answer('task_grew', 'continue');
   assert.equal((await t.next()).action.stage, 'build');
+});
+
+// ---- a review that waits for the developer (0.2.4)
+
+const EVERY = 'Should every greeting change?';
+const WAITS = { evidence: 'Verdict: changes\nNeeds an answer: yes', questions: EVERY };
+const TWO = ['Continue with a change', 'Stop here'];
+
+// From a Build dispatch to the checkpoint after the review: Build's work, the test run, the Reviewer's report.
+async function reviewed(t, parts) {
+  build(t);
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  const file = t.report('review', 'reviewer', rep(parts));
+  return { file, r: await t.next() };
+}
+
+test('a first review that needs an answer asks at once, with two choices', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { file, r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.checkpoint, r.action.question], ['needs_you', 'Needs you: the review needs your answer, 1 question. What should happen?']);
+  assert.equal(r.action.summary.split('\n')[1], 'The review cannot approve without your answer.');
+  assert.ok(r.action.summary.includes(`**You decide**\n- ${EVERY}\n`));
+  assert.deepEqual(r.action.options.map((o) => [o.label, o.description]), [
+    ['Continue with a change', 'Build runs again with your answer.'],
+    ['Stop here', 'The task keeps everything. /pod-harness:resume continues it.'],
+  ]);
+  assert.ok(read(r.show.at(-1).report).trimEnd().endsWith('Nothing until you answer.'));
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Only the first greeting.');
+  t.answer('needs_you', 'change', note);
+  const back = await t.next();
+  assert.deepEqual([back.action.stage, t.state().returns.review, t.state().round.build], ['build', 0, 2]);
+  const brief = read(stageFile(t.dir, 'build', 'backend', 2, 'brief.md'));
+  assert.ok(brief.includes(note) && brief.includes(file));
+});
+
+test('in Auto a review that needs an answer is asked', async () => {
+  const t = await task(TRIVIAL, { mode: 'auto' });
+  await t.next();
+  const { r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.type, r.action.checkpoint], ['ask', 'needs_you']);
+});
+
+test('under Bypass permissions a review that needs an answer parks the task: Build is not started', async () => {
+  const t = await task(TRIVIAL, { mode: 'bypassPermissions' });
+  await t.next();
+  const { r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.type, r.action.status, t.state().round.build], ['end', 'blocked', 1]);
+  assert.ok(r.action.lines.includes(`It needs your answer: ${EVERY}`));
+});
+
+test('"Needs an answer" beside an approval is ignored', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { r } = await reviewed(t, { evidence: 'Verdict: approve\nNeeds an answer: yes' });
+  assert.deepEqual([r.action.checkpoint, r.action.question], ['review_result', 'Review result: approved. Close the task?']);
+});
+
+test('"Needs an answer: yes" with no question listed still asks', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { r } = await reviewed(t, { evidence: 'Verdict: changes\nNeeds an answer: yes' });
+  assert.deepEqual([r.action.checkpoint, r.action.question], ['needs_you', 'Needs you: the review needs your answer. What should happen?']);
+  assert.equal(r.action.summary.includes('You decide'), false);
+  assert.deepEqual(r.action.options.map((o) => o.label), TWO);
+});
+
+test('without the line the first review may be passed over, and the second asks', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const asks = { evidence: 'Verdict: changes', questions: EVERY };
+  const first = (await reviewed(t, asks)).r;
+  assert.deepEqual([first.action.checkpoint, first.action.question], ['review_result', 'Review result: changes asked, 1 question. Run Build again?']);
+  assert.deepEqual(first.action.options.map((o) => o.label), ['Continue', ...TWO]);
+  assert.equal(first.action.options[0].description, 'Build runs again with the review\'s findings, with the question left open.');
+  t.answer('review_result', 'continue');
+  assert.equal((await t.next()).action.stage, 'build');
+  const second = (await reviewed(t, asks)).r;
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${EVERY}\n`));
+  assert.deepEqual([second.action.checkpoint, second.action.options.map((o) => o.label)], ['needs_you', TWO]);
+  assert.ok(second.action.summary.includes(`**You decide**\n- ${EVERY}\n`));
+  assert.equal(second.action.summary.includes('Left open so far'), false, 'the same line is not listed twice');
+});
+
+test('a review with two questions says that both stay open', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { r } = await reviewed(t, { evidence: 'Verdict: changes\nNeeds an answer: no', questions: `${EVERY}\nAnd the farewell?` });
+  assert.deepEqual([r.action.checkpoint, r.action.options[0].description], ['review_result', 'Build runs again with the review\'s findings, with the questions left open.']);
+});
+
+test('a later checkpoint lists what was left open so far', async () => {
+  const { t } = await buildAsks();
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve', questions: 'Translate it?' }));
+  const r = await t.next();
+  assert.ok(r.action.summary.includes(`**You decide**\n- Translate it?\n\n**Left open so far**\n- ${WORDING}\n\n**Next:**`), r.action.summary);
+});
+
+test('a review that asks after a question was passed over asks at once, and an answer in words starts the list again', async () => {
+  const { t } = await buildAsks();
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: changes', questions: 'Translate it?' }));
+  const asked = await t.next();
+  assert.deepEqual([asked.action.checkpoint, asked.action.options.map((o) => o.label)], ['needs_you', TWO]);
+  assert.ok(asked.action.summary.includes(`**Left open so far**\n- ${WORDING}\n`));
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'No translation. Keep the wording.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  const { r } = await reviewed(t, { evidence: 'Verdict: approve', questions: 'One more thing?' });
+  assert.equal(r.action.checkpoint, 'review_result');
+  assert.equal(r.action.summary.includes('Left open so far'), false);
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`The rest are still open: do not decide them yourself:\n- ${WORDING}\n`));
+});
+
+// ---- the mode at the start, and a sensitive change stays one (0.2.4)
+
+const MODE_LINES = {
+  default: 'Mode: Manual. Every checkpoint is asked.',
+  acceptEdits: 'Mode: Accept edits. Every checkpoint is asked.',
+  auto: 'Mode: Auto. A checkpoint is asked only when there is something to decide.',
+  bypassPermissions: 'Mode: Bypass permissions. Nothing is asked. A task that needs you waits as blocked.',
+  dontAsk: 'Mode: Don\'t ask. Nothing is asked. A task that needs you waits as blocked.',
+};
+
+test('the first step says the mode the harness read, once', async () => {
+  for (const [mode, line] of Object.entries(MODE_LINES)) {
+    const t = await task(SMALL, { mode });
+    const first = await t.next();
+    assert.deepEqual([first.action.type, first.note], ['dispatch', line], mode);
+    t.later(60);
+    assert.equal((await t.next()).note, undefined, mode);
+  }
+});
+
+test('the mode is not said when it cannot be read or when the task asks nothing', async () => {
+  const unknown = await task(SMALL, { mode: null });
+  assert.equal((await unknown.next()).note, undefined);
+  const quiet = await task(SMALL, { mode: 'auto' });
+  await taskCli(quiet.h, 'quiet', quiet.id, 'on');
+  assert.equal((await quiet.next()).note, undefined);
+});
+
+test('the fast path says the mode at its first step, and a task that is past a checkpoint does not', async () => {
+  const fast = await task(TRIVIAL, { mode: 'auto' });
+  assert.equal((await fast.next()).note, MODE_LINES.auto);
+  const t = await task(SMALL);
+  await understood(t);
+  const state = t.state();
+  delete state.mode_said; // as a task that started on 0.2.3
+  writeState(t.dir, state);
+  const r = await t.next();
+  assert.deepEqual([r.action.stage, r.note], ['build', undefined]);
+});
+
+// A session records no mode before the task exists: the hook first writes it when the first agent starts.
+test('a mode the hook records only when the first agent starts is said at the next step, once', async () => {
+  const t = await task(SMALL, { mode: null });
+  assert.equal((await t.next()).note, undefined);
+  writeMode(t.dir, { value: 'auto', at: now().toISOString(), event: 'PreToolUse' });
+  t.order();
+  t.report('understand', 'orchestrator');
+  const second = await t.next();
+  assert.deepEqual([second.action.stage, second.note], ['build', MODE_LINES.auto]);
+  build(t);
+  assert.equal((await t.next()).note, undefined);
+});
+
+test('a sensitive change stays one in a later round that says no', async () => {
+  const t = await task(SMALL);
+  await understood(t);
+  assert.equal((await t.next()).action.stage, 'build');
+  build(t, undefined, 'Sensitive change: yes');
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: changes' }));
+  t.answer((await t.next()).action.checkpoint, 'continue');
+  assert.equal((await t.next()).action.stage, 'build');
+  build(t);
+  const r = await t.next();
+  assert.ok(r.show[0].lines.includes('Sensitive change: yes.'), JSON.stringify(r.show[0].lines));
+  assert.equal(t.state().sensitive, true);
+});
+
+test('a round that did not say whether the change is sensitive does not mark the task for good', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  t.report('build', 'backend', rep({ evidence: 'Nothing to change.' }));
+  assert.equal((await t.next()).action.question, 'Needs you: Build changed no file. What should happen?');
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Change the greeting.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  build(t);
+  const r = await t.next();
+  assert.deepEqual([r.action.type, t.state().path], ['run', 'fast'], JSON.stringify(r.action));
+  assert.ok(r.show[0].lines.includes('Sensitive change: no.'));
+});
+
+// ---- what counts as a question left open (0.2.4)
+
+const PASSES = 'node -e "process.exit(0)"';
+
+test('the notice about Design and Plan is not kept as a question left open', async () => {
+  const t = await task(FULL);
+  await understood(t, order({ size: 'M' }));
+  assert.equal((await t.next()).action.stage, 'build');
+  const { r } = await reviewed(t, { evidence: 'Verdict: changes\nNeeds an answer: no', questions: EVERY });
+  assert.deepEqual([r.action.checkpoint, r.action.options.map((o) => o.label)], ['review_result', ['Continue', ...TWO]]);
+  assert.equal(r.action.summary.includes('Left open so far'), false);
+});
+
+test('what the Test stage skipped is not kept as a question left open', async () => {
+  const t = await task(TRIVIAL, { setup: (h) => {
+    store.patchLayer('example', 'base', 'Repos', [{ id: APP, build: PASSES, test: PASSES }], h.env);
+    store.patchLayer('example', 'personal', 'Repos', [{ id: APP, proof: { build: 'pass', test: 'not-here' } }], h.env);
+  } });
+  await t.next();
+  const first = (await reviewed(t, { evidence: 'Verdict: changes' })).r;
+  assert.equal(first.action.question, 'Review result: changes asked, 1 question. Run Build again?');
+  t.answer('review_result', 'continue');
+  assert.equal((await t.next()).action.stage, 'build');
+  const second = (await reviewed(t, { evidence: 'Verdict: changes', questions: EVERY })).r;
+  assert.deepEqual([second.action.checkpoint, second.action.options.map((o) => o.label)], ['review_result', ['Continue', ...TWO]]);
+  assert.equal(second.action.summary.includes('Left open so far'), false);
+});
+
+test('Continue past failing tests does not keep what the run skipped as a question left open', async () => {
+  const skipped = 'App: the build command is recorded as not run on this machine.';
+  const t = await task(TRIVIAL, { setup: (h) => {
+    failingTests(h);
+    store.patchLayer('example', 'base', 'Repos', [{ id: APP, build: PASSES }], h.env);
+    store.patchLayer('example', 'personal', 'Repos', [{ id: APP, proof: { build: 'not-here', test: 'pass' } }], h.env);
+  } });
+  await t.next();
+  build(t);
+  const state = t.state();
+  state.returns = { ...state.returns, test: 2, reroute: 1 }; // the whole loop is used up
+  writeState(t.dir, state);
+  const end = await failTests(t);
+  assert.equal(end.action.question, 'Needs you: the tests still fail, 1 question. What should happen?');
+  assert.ok(end.action.summary.includes(`- ${skipped}`));
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.stage, 'review');
+  assert.equal(read(stageFile(t.dir, 'review', 'reviewer', 1, 'brief.md')).includes(skipped), false);
 });
