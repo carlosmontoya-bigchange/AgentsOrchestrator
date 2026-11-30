@@ -37,7 +37,8 @@ function decide({ checkpoint, approvals, mode, quiet, size, questions }) {
 // headline: a few words on what the stage produced. ask: the closing question. detail: one sentence, optional.
 // report: a path inside the task folder. notes: how many notes the stage report holds. choices: which of the
 // three answers are offered. again: who runs again on "Continue with a change", when the checkpoint does not say.
-function question({ checkpoint, id, headline, ask, detail, affects = [], next, questions = [], notes = 0, report, choices = CHOICES, again }) {
+// left: the questions the developer passed over since their last answer. One that is asked now is not listed twice.
+function question({ checkpoint, id, headline, ask, detail, affects = [], next, questions = [], left = [], notes = 0, report, choices = CHOICES, again }) {
   const [name, header] = NAMES[checkpoint];
   const summary = [`### ${name}: ${headline}`];
   // A detail that only repeats the title is not shown twice.
@@ -46,6 +47,13 @@ function question({ checkpoint, id, headline, ask, detail, affects = [], next, q
   if (questions.length) {
     const more = questions.length - MAX_QUESTIONS;
     summary.push('', '**You decide**', ...questions.slice(0, MAX_QUESTIONS).map((q) => `- ${q}`), ...(more > 0 ? [`- and ${more} more in the report`] : []));
+  }
+  const same = (line) => line.trim().toLowerCase().replace(/\s+/g, ' ');
+  const asked = new Set(questions.map(same));
+  const open = left.filter((line) => !asked.has(same(line)));
+  if (open.length) {
+    const more = open.length - MAX_QUESTIONS;
+    summary.push('', '**Left open so far**', ...open.slice(0, MAX_QUESTIONS).map((line) => `- ${line}`), ...(more > 0 ? [`- and ${more} more`] : []));
   }
   const last = [];
   if (next) last.push(`**Next:** ${next}`);

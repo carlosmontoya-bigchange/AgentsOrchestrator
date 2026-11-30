@@ -126,3 +126,13 @@ test('no text asks the developer to type anything', () => {
     assert.equal(/\btype\b|\bphrase\b|\benter\b/i.test(JSON.stringify(r)), false, c);
   }
 });
+
+test('what was left open so far is listed once, five at most', () => {
+  const s = q({ questions: ['Should the index be unique?'], left: ['should the  index be unique?', 'Which wording?'] }).summary;
+  assert.ok(s.includes('\n\n**Left open so far**\n- Which wording?\n\n**Next:**'), s);
+  assert.equal(s.toLowerCase().split('index be unique').length, 2, 'a line under "You decide" is not listed again');
+  assert.equal(q().summary.includes('Left open so far'), false);
+  assert.equal(q({ left: ['Should the index be unique?'], questions: ['Should the index be unique?'] }).summary.includes('Left open so far'), false);
+  assert.ok(q({ left: ['1', '2', '3', '4', '5', '6', '7'] }).summary.includes('- 5\n- and 2 more\n'));
+  assert.equal(q({ left: ['Which wording?'] }).question, 'Review result: approved. Close the task?', 'the dialog line counts only what is asked now');
+});
