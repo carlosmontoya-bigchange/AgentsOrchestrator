@@ -1201,7 +1201,9 @@ test('a Build question left open with Continue is not asked again in a later rou
   await t.runTests();
   assert.equal((await t.next()).action.stage, 'review');
   const review = read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md'));
-  assert.ok(review.includes(leftOpen) && !review.includes('Which wording should the greeting have?'), 'the developer did not see the later question: no brief says so');
+  // The Reviewer has its own sentence since 0.2.4: it may put again a question that blocks its approval.
+  const forReview = `Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${WORDING}\n\n`;
+  assert.ok(review.includes(forReview) && !review.includes('Which wording should the greeting have?'), 'the developer did not see the later question: no brief says so');
   t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
   t.answer((await t.next()).action.checkpoint, 'continue');
   const { lines } = (await t.next()).action;
@@ -1487,4 +1489,127 @@ test('the work order written after the tests kept failing is asked in Auto, as T
   assert.deepEqual([r.action.type, r.action.checkpoint], ['ask', 'task_grew'], 'the plan the developer changed is shown too');
   t.answer('task_grew', 'continue');
   assert.equal((await t.next()).action.stage, 'build');
+});
+
+// ---- a review that waits for the developer (0.2.4)
+
+const EVERY = 'Should every greeting change?';
+const WAITS = { evidence: 'Verdict: changes\nNeeds an answer: yes', questions: EVERY };
+const TWO = ['Continue with a change', 'Stop here'];
+
+// From a Build dispatch to the checkpoint after the review: Build's work, the test run, the Reviewer's report.
+async function reviewed(t, parts) {
+  build(t);
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  const file = t.report('review', 'reviewer', rep(parts));
+  return { file, r: await t.next() };
+}
+
+test('a first review that needs an answer asks at once, with two choices', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { file, r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.checkpoint, r.action.question], ['needs_you', 'Needs you: the review needs your answer, 1 question. What should happen?']);
+  assert.equal(r.action.summary.split('\n')[1], 'The review cannot approve without your answer.');
+  assert.ok(r.action.summary.includes(`**You decide**\n- ${EVERY}\n`));
+  assert.deepEqual(r.action.options.map((o) => [o.label, o.description]), [
+    ['Continue with a change', 'Build runs again with your answer.'],
+    ['Stop here', 'The task keeps everything. /pod-harness:resume continues it.'],
+  ]);
+  assert.ok(read(r.show.at(-1).report).trimEnd().endsWith('Nothing until you answer.'));
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Only the first greeting.');
+  t.answer('needs_you', 'change', note);
+  const back = await t.next();
+  assert.deepEqual([back.action.stage, t.state().returns.review, t.state().round.build], ['build', 0, 2]);
+  const brief = read(stageFile(t.dir, 'build', 'backend', 2, 'brief.md'));
+  assert.ok(brief.includes(note) && brief.includes(file));
+});
+
+test('in Auto a review that needs an answer is asked', async () => {
+  const t = await task(TRIVIAL, { mode: 'auto' });
+  await t.next();
+  const { r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.type, r.action.checkpoint], ['ask', 'needs_you']);
+});
+
+test('under Bypass permissions a review that needs an answer parks the task: Build is not started', async () => {
+  const t = await task(TRIVIAL, { mode: 'bypassPermissions' });
+  await t.next();
+  const { r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.type, r.action.status, t.state().round.build], ['end', 'blocked', 1]);
+  assert.ok(r.action.lines.includes(`It needs your answer: ${EVERY}`));
+});
+
+test('"Needs an answer" beside an approval is ignored', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { r } = await reviewed(t, { evidence: 'Verdict: approve\nNeeds an answer: yes' });
+  assert.deepEqual([r.action.checkpoint, r.action.question], ['review_result', 'Review result: approved. Close the task?']);
+});
+
+test('"Needs an answer: yes" with no question listed still asks', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { r } = await reviewed(t, { evidence: 'Verdict: changes\nNeeds an answer: yes' });
+  assert.deepEqual([r.action.checkpoint, r.action.question], ['needs_you', 'Needs you: the review needs your answer. What should happen?']);
+  assert.equal(r.action.summary.includes('You decide'), false);
+  assert.deepEqual(r.action.options.map((o) => o.label), TWO);
+});
+
+test('without the line the first review may be passed over, and the second asks', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const asks = { evidence: 'Verdict: changes', questions: EVERY };
+  const first = (await reviewed(t, asks)).r;
+  assert.deepEqual([first.action.checkpoint, first.action.question], ['review_result', 'Review result: changes asked, 1 question. Run Build again?']);
+  assert.deepEqual(first.action.options.map((o) => o.label), ['Continue', ...TWO]);
+  assert.equal(first.action.options[0].description, 'Build runs again with the review\'s findings, with the question left open.');
+  t.answer('review_result', 'continue');
+  assert.equal((await t.next()).action.stage, 'build');
+  const second = (await reviewed(t, asks)).r;
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${EVERY}\n`));
+  assert.deepEqual([second.action.checkpoint, second.action.options.map((o) => o.label)], ['needs_you', TWO]);
+  assert.ok(second.action.summary.includes(`**You decide**\n- ${EVERY}\n`));
+  assert.equal(second.action.summary.includes('Left open so far'), false, 'the same line is not listed twice');
+});
+
+test('a review with two questions says that both stay open', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const { r } = await reviewed(t, { evidence: 'Verdict: changes\nNeeds an answer: no', questions: `${EVERY}\nAnd the farewell?` });
+  assert.deepEqual([r.action.checkpoint, r.action.options[0].description], ['review_result', 'Build runs again with the review\'s findings, with the questions left open.']);
+});
+
+test('a later checkpoint lists what was left open so far', async () => {
+  const { t } = await buildAsks();
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve', questions: 'Translate it?' }));
+  const r = await t.next();
+  assert.ok(r.action.summary.includes(`**You decide**\n- Translate it?\n\n**Left open so far**\n- ${WORDING}\n\n**Next:**`), r.action.summary);
+});
+
+test('a review that asks after a question was passed over asks at once, and an answer in words starts the list again', async () => {
+  const { t } = await buildAsks();
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: changes', questions: 'Translate it?' }));
+  const asked = await t.next();
+  assert.deepEqual([asked.action.checkpoint, asked.action.options.map((o) => o.label)], ['needs_you', TWO]);
+  assert.ok(asked.action.summary.includes(`**Left open so far**\n- ${WORDING}\n`));
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'No translation. Keep the wording.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  const { r } = await reviewed(t, { evidence: 'Verdict: approve', questions: 'One more thing?' });
+  assert.equal(r.action.checkpoint, 'review_result');
+  assert.equal(r.action.summary.includes('Left open so far'), false);
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`The rest are still open: do not decide them yourself:\n- ${WORDING}\n`));
 });

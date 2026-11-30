@@ -10,7 +10,7 @@ const { readWorkOrder, validateWorkOrder, withKeys, waves, readContext } = requi
 const { parseReport, lineLimit, joinStageReport, stagePoints, unique } = require('./report.js');
 const { branchName, prepareRepo, measureRepo, fingerprintRepo, judgeTrivial } = require('./gitwork.js');
 const { isRunning } = require('./testrun.js');
-const { renderBrief, writeBrief } = require('./brief.js');
+const { renderBrief, writeBrief, leftOpen } = require('./brief.js');
 const { CHOICES, decide, question } = require('./checkpoint.js');
 
 const STAGE_NUMBER = { understand: 1, build: 4, test: 5, review: 6, close: 8 }; // the design's numbers
@@ -202,6 +202,8 @@ function raise(c, { checkpoint, headline, ask, detail, report, affected, next, q
   const choices = CHOICES.filter((choice) => choice !== 'continue' || then);
   const asked = question({
     checkpoint, id: state.id, headline, ask, detail, next, questions, notes: notes.length, choices, again,
+    // What the developer passed over since their last answer is put before them at every question.
+    left: leftOpen(state).open,
     // The task's own item says nothing new beside the task id.
     affects: affected.filter((a) => a !== `item ${state.id}`), report: report ? inTask(c, report) : undefined,
   });
@@ -574,15 +576,27 @@ function reviewWaiting(c) {
   // A missing "Verdict" line counts as changes.
   const approve = item.report.markers.verdict === 'approve';
   const findings = { from: 'review', reports: [item.path] };
+  // The Reviewer says that it cannot approve without an answer, or it asks while a question the developer
+  // passed over is still open. Another round could not settle that, so the developer is asked now, and going
+  // on without an answer is not offered.
+  const asks = item.report.questions;
+  const waits = !approve && (item.report.markers.needs_answer === 'yes' || (asks.length > 0 && leftOpen(state).open.length > 0));
   const usedUp = !approve && state.returns.review >= LIMITS.review;
   const next = approve ? 'The task closes. The work stays uncommitted on its branch.'
-    : usedUp ? 'Nothing until you answer.' : 'Build runs again with the review\'s findings.';
+    : waits || usedUp ? 'Nothing until you answer.'
+      : `Build runs again with the review's findings${asks.length ? `, with the ${asks.length === 1 ? 'question' : 'questions'} left open` : ''}.`;
   // What the Test stage skipped has no checkpoint of its own: it is put before the developer here.
   const skipped = state.round.test > 0 && fs.existsSync(resultFile(c)) ? readJson(resultFile(c)).open : [];
   // The verdict is the first line. A summary that repeats it is not shown twice; what else that line says is kept.
   const lines = item.report.summary.map((line) => line.replace(VERDICT_LINE, '')).filter((line) => line.trim() !== '');
   const report = stageReport(c, 'review', got.items, [`Verdict: ${approve ? 'approve' : 'changes'}.`, ...lines], skipped, [], next);
   state.notes = [];
+  if (waits) {
+    return needsYou(c, 'The review cannot approve without your answer.', {
+      headline: 'the review needs your answer', questions: report.questions, notes: report.notes, report: report.file,
+      change: { stage: 'build', step: 'ready', fix: findings, reset: ['review'] },
+    });
+  }
   if (usedUp) {
     return needsYou(c, 'The review still asks for changes after two returns to Build.', {
       headline: 'the review still asks for changes', questions: report.questions, notes: report.notes, report: report.file,
