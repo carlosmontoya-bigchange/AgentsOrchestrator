@@ -30,6 +30,8 @@ const marker = (label, values) => new RegExp(`^\\s*(?:[-*]\\s+)?\\**\\s*${label}
 const SENSITIVE = marker('sensitive change', 'yes\\b|no\\b');
 const RESULT = marker('result', 'pass(?:ed|es)?\\b|fail(?:ed|s)?\\b');
 const VERDICT = marker('verdict', 'approve[ds]?\\b|changes?\\b');
+// The Reviewer's second line, beside a verdict of changes: it cannot approve until a person answers.
+const NEEDS_ANSWER = marker('needs an answer', 'yes\\b|no\\b');
 const EXCEPTION = marker('policy exception', '.+?\\s*$');
 const NO_EXCEPTION = /^(none\.?|n\/a|no\.?|-)$/i;
 
@@ -60,7 +62,7 @@ function parseReport(text) {
   const careful = (re, wary) => { const all = answers(re); return all.includes(wary) ? wary : all[0]; };
   const exceptions = lines.flatMap((line) => { const m = EXCEPTION.exec(line); return m ? [m[1].replace(/\*+$/, '').trim()] : []; });
   const markers = { exceptions: exceptions.filter((x) => !NO_EXCEPTION.test(x)) };
-  for (const [key, re, wary] of [['sensitive', SENSITIVE, 'yes'], ['result', RESULT, 'fail'], ['verdict', VERDICT, 'changes']]) {
+  for (const [key, re, wary] of [['sensitive', SENSITIVE, 'yes'], ['result', RESULT, 'fail'], ['verdict', VERDICT, 'changes'], ['needs_answer', NEEDS_ANSWER, 'yes']]) {
     const value = careful(re, wary);
     if (value !== undefined) markers[key] = value;
   }

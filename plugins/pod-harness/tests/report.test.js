@@ -164,3 +164,12 @@ test('"Policy exception: none" is not an exception', () => {
   }
   assert.deepEqual(parseReport(report({ Questions: 'Policy exception: pod-x - none of the indexes can be kept' })).markers.exceptions, ['pod-x - none of the indexes can be kept']);
 });
+
+test('the Reviewer\'s "Needs an answer" line is read, and yes counts when it is written twice', () => {
+  const r = (evidence) => parseReport(`## Evidence\n${evidence}\n`).markers.needs_answer;
+  assert.equal(r('Verdict: changes\nNeeds an answer: yes'), 'yes');
+  assert.equal(r('- **Needs an answer:** No.'), 'no');
+  assert.equal(r('Needs an answer: no\nNeeds an answer: yes'), 'yes');
+  assert.equal(r('Verdict: changes'), undefined);
+  assert.equal(r('The review needs an answer: yes'), undefined, 'only at the start of a line');
+});
