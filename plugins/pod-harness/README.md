@@ -2,7 +2,7 @@
 
 A Claude Code plugin that gives a pod one way of working with Claude Code. A guided set-up collects the pod's repos, build and test commands, policies and stage checkpoints, and stores them on your machine. A pod lead can export that set-up as one file for the team. `/pod-harness:task` then runs a task through the pod's stages with that set-up.
 
-This is version 0.2.4: the set-up, and a task from intake to review. Design, planning and delivery come in later versions.
+This is version 0.2.5: the set-up, and a task from intake to review. Design, planning and delivery come in later versions.
 
 ## Install
 

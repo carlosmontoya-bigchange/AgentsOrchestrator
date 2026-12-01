@@ -135,9 +135,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.4 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.5 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.4');
+  assert.equal(plugin.version, '0.2.5');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -172,7 +172,7 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.4/);
+  assert.match(text, /This is version 0\.2\.5/);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
   assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
   assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);
