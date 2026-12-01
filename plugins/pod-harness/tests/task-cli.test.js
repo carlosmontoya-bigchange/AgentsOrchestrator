@@ -10,12 +10,12 @@ const { TASK_COMMANDS } = require('../scripts/task.js');
 
 test('start creates the folder, the state and the session entry', async () => {
   const h = podHome();
-  const { code, out } = await taskCli(h, 'start', '--item', '362525', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
-  const dir = path.join(h.work, '362525');
-  assert.deepEqual([code, out], [0, { id: '362525', dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted: 'small' }]);
+  const { code, out } = await taskCli(h, 'start', '--item', '424242', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  const dir = path.join(h.work, '424242');
+  assert.deepEqual([code, out], [0, { id: '424242', dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted: 'small' }]);
   const state = readState(dir);
   assert.deepEqual([state.id, state.pod, state.item, state.predicted, state.path, state.size, state.orchestrator, state.stage, state.step, state.created],
-    ['362525', 'example', '362525', 'small', 'full', null, 'orchestrator_small', 'understand', 'ready', '2026-11-24T10:00:00.000Z']);
+    ['424242', 'example', '424242', 'small', 'full', null, 'orchestrator_small', 'understand', 'ready', '2026-11-24T10:00:00.000Z']);
   assert.equal(sessionTask(h.env, 'sess-1'), dir);
 });
 

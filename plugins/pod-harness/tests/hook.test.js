@@ -19,8 +19,8 @@ const QUIET = { code: 0, stdout: '', stderr: '' };
 // A running task registered for the session "sess-1".
 function running(change = {}) {
   const h = tempHome();
-  const dir = path.join(tempDir(), '362525');
-  createTask(dir, { id: '362525', pod: 'example', stage: 'build', step: 'waiting', ...change });
+  const dir = path.join(tempDir(), '424242');
+  createTask(dir, { id: '424242', pod: 'example', stage: 'build', step: 'waiting', ...change });
   registerSession(h.env, 'sess-1', dir);
   return { h, dir };
 }
@@ -94,7 +94,7 @@ test('a task that waits as blocked with a question still has its mode recorded, 
   assert.deepEqual(hook(h, event('UserPromptSubmit', { permission_mode: 'default' })), QUIET);
   assert.deepEqual([readMode(dir).value, readMode(dir).event], ['default', 'UserPromptSubmit']);
   const r = hook(h, event('SessionStart', { source: 'compact' }));
-  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /^pod-harness task 362525 is at stage build\./);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /^pod-harness task 424242 is at stage build\./);
 });
 
 test('a registered folder with no readable task is left alone', () => {
@@ -108,7 +108,7 @@ test('after compaction the stage line is printed as additionalContext, and nothi
   const { h, dir } = running();
   const r = hook(h, event('SessionStart', { source: 'compact' }));
   assert.deepEqual([r.code, r.stderr], [0, '']);
-  assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'pod-harness task 362525 is at stage build. Continue with /pod-harness:resume 362525.' } });
+  assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'pod-harness task 424242 is at stage build. Continue with /pod-harness:resume 424242.' } });
   assert.deepEqual(hook(h, event('SessionStart', { source: 'startup' })), QUIET, 'only after compaction');
   assert.deepEqual(files(dir), ['state.json'], 'SessionStart records no mode');
 });

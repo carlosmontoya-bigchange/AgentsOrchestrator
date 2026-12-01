@@ -10,7 +10,7 @@ const now = new Date('2026-11-24T10:00:00.000Z');
 const fields = (id) => ({ id, pod: 'example', created: now.toISOString(), item: null, predicted: 'small', forced: false, path: 'full', size: null, orchestrator: 'orchestrator_small', stage: 'understand' });
 
 test('an item id is the task id; a name gets the date and a slug', () => {
-  assert.equal(store.taskId({ item: '362525', now }), '362525');
+  assert.equal(store.taskId({ item: '424242', now }), '424242');
   assert.equal(store.taskId({ name: 'Fix the VAT label!', now }), '2026-11-24-fix-the-vat-label');
   assert.equal(store.taskId({ name: 'x'.repeat(60), now }), `2026-11-24-${'x'.repeat(40)}`);
   assert.throws(() => store.taskId({ name: '!!!', now }), (e) => e.code === 'bad-task-name');
@@ -19,7 +19,7 @@ test('an item id is the task id; a name gets the date and a slug', () => {
 
 test('an id that climbs out of the work folder is refused', () => {
   const config = { reports: { work_dir: 'C:/w s/work' } };
-  assert.equal(store.taskDir(config, '362525'), path.join('C:/w s/work', '362525'));
+  assert.equal(store.taskDir(config, '424242'), path.join('C:/w s/work', '424242'));
   for (const id of ['../x', 'a/b', 'a\\b', '', '.hidden', 7]) {
     assert.throws(() => store.taskDir(config, id), (e) => e.code === 'bad-task-id', String(id));
   }
@@ -27,14 +27,14 @@ test('an id that climbs out of the work folder is refused', () => {
 });
 
 test('a task cannot be created twice, and an existing notes folder is kept', () => {
-  const dir = path.join(tempDir(), '362525');
+  const dir = path.join(tempDir(), '424242');
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 'task.md'), 'my notes');
-  const state = store.createTask(dir, fields('362525'));
+  const state = store.createTask(dir, fields('424242'));
   assert.deepEqual([state.status, state.step, state.round.build, state.returns.test, state.redo, state.quiet, state.asking], ['running', 'ready', 0, 0, 0, false, null]);
   assert.deepEqual(store.readState(dir), state);
   assert.equal(fs.readFileSync(path.join(dir, 'task.md'), 'utf8'), 'my notes');
-  assert.throws(() => store.createTask(dir, fields('362525')), (e) => e.code === 'task-exists');
+  assert.throws(() => store.createTask(dir, fields('424242')), (e) => e.code === 'task-exists');
 });
 
 test('a folder without a task, or with a broken state file, is an error and not a crash', () => {
@@ -110,10 +110,10 @@ test('listTasks reads the tasks of the work folder and skips other folders', () 
 });
 
 test('appendTaskNote starts task.md with the task id and then only appends', () => {
-  const dir = path.join(tempDir(), '362525');
+  const dir = path.join(tempDir(), '424242');
   store.appendTaskNote(dir, '- one');
   store.appendTaskNote(dir, '- two');
-  assert.equal(fs.readFileSync(path.join(dir, 'task.md'), 'utf8'), '# Task 362525\n\n- one\n- two\n');
+  assert.equal(fs.readFileSync(path.join(dir, 'task.md'), 'utf8'), '# Task 424242\n\n- one\n- two\n');
 });
 
 test('preflight names a repo without a folder and a variable that is not set', () => {

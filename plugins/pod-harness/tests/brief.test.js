@@ -17,7 +17,7 @@ const POLICIES = [
   { id: 'pod-flags', statement: 'Removing a feature flag needs the product owner.', applies_to: 'all', check: 'approval' },
 ];
 const ORDER = {
-  format: 1, size: 'S', summary: 'Add a stock line type.', repos: [APP, WEB],
+  format: 1, size: 'S', summary: 'Change the greeting.', repos: [APP, WEB],
   agents: [
     { stage: 'build', agent: 'backend', repo: APP, job: 'Add the line type to QuoteExport and its unit tests.', read: ['src/Quotes/QuoteExport.cs:40-90'] },
     { stage: 'build', agent: 'database', repo: APP, job: 'Add the column.' },
@@ -27,7 +27,7 @@ const ORDER = {
 };
 
 // A pod with policies, skills and a repo that needs a variable, and a task at the given stage.
-function fixture(id = '362525', stateChange = {}) {
+function fixture(id = '424242', stateChange = {}) {
   const h = podHome();
   store.patchLayer('example', 'base', 'Policies', POLICIES, h.env);
   store.patchLayer('example', 'base', 'Skills', { backend: ['csharp-testing', 'dotnet-patterns'] }, h.env);
@@ -77,7 +77,7 @@ test('the four sections come in order', () => {
 });
 
 test('two tasks of the same pod, agent and repo share every byte above "## Task"', () => {
-  const [a, b] = [fixture('362525'), fixture('2026-11-24-other-task')];
+  const [a, b] = [fixture('424242'), fixture('2026-11-24-other-task')];
   const other = { ...ORDER, summary: 'Another thing.', agents: [{ ...ORDER.agents[0], job: 'A different job.' }] };
   for (const kind of ['explorer', 'orchestrator', 'build', 'tester', 'reviewer']) {
     const one = renderBrief(kind, a.ctx({ entry: a.entries[0] }));
@@ -88,11 +88,11 @@ test('two tasks of the same pod, agent and repo share every byte above "## Task"
 });
 
 test('the task id appears only under "## Task"', () => {
-  const f = fixture('362525');
+  const f = fixture('424242');
   for (const kind of ['explorer', 'orchestrator', 'build', 'tester', 'reviewer']) {
     const text = renderBrief(kind, f.ctx({ entry: f.entries[0] }));
-    assert.equal(above(text).includes('362525'), false, kind);
-    assert.ok(section(text, 'Task').includes('362525'), kind);
+    assert.equal(above(text).includes('424242'), false, kind);
+    assert.ok(section(text, 'Task').includes('424242'), kind);
   }
 });
 
@@ -148,14 +148,14 @@ test('a Build brief names its job, what to read and its branch, and tells the ag
   const task = section(renderBrief('build', f.ctx({ entry: f.entries[0] })), 'Task');
   assert.ok(task.includes('Add the line type to QuoteExport and its unit tests.'));
   assert.ok(task.includes('src/Quotes/QuoteExport.cs:40-90'));
-  assert.ok(task.includes('You are on branch task/362525. Do not commit, push, switch branches or touch another repo.'));
+  assert.ok(task.includes('You are on branch task/424242. Do not commit, push, switch branches or touch another repo.'));
   assert.ok(task.includes(path.join(f.dir, 'request.md')));
   assert.equal(task.includes('item.md'), false);
   assert.ok(task.trimEnd().endsWith(`\`${stageFile(f.dir, 'build', 'backend', 1, 'md')}\`.`));
 });
 
 test('a Build brief on a return names the Tester report and the notes', () => {
-  const f = fixture('362525', { round: { understand: 1, build: 2, test: 1, review: 0 } });
+  const f = fixture('424242', { round: { understand: 1, build: 2, test: 1, review: 0 } });
   fs.writeFileSync(path.join(f.dir, 'item.md'), 'the item');
   const report = stageFile(f.dir, 'test', 'tester', 1, 'md');
   const note = path.join(f.dir, 'change-1.md');
@@ -228,8 +228,8 @@ test('the Tester brief names the result, the failing output and the checks, and 
 test('the Reviewer brief lists the changed files with the diff command for each repo', () => {
   const f = fixture();
   const diff = { repos: [
-    { id: APP, name: 'App', path: f.config.repos[0].path, branch: 'task/362525', base: 'abc1234', files: [{ path: 'src/a.cs', added: 3, removed: 1, kind: 'product' }, { path: 'tests/a.test.cs', added: 9, removed: 0, kind: 'test' }] },
-    { id: WEB, name: 'Web', path: f.config.repos[1].path, branch: 'task/362525', base: 'def5678', files: [] },
+    { id: APP, name: 'App', path: f.config.repos[0].path, branch: 'task/424242', base: 'abc1234', files: [{ path: 'src/a.cs', added: 3, removed: 1, kind: 'product' }, { path: 'tests/a.test.cs', added: 9, removed: 0, kind: 'test' }] },
+    { id: WEB, name: 'Web', path: f.config.repos[1].path, branch: 'task/424242', base: 'def5678', files: [] },
   ], trivial: null };
   const reports = [stageFile(f.dir, 'build', 'stage-report', 1, 'md'), stageFile(f.dir, 'test', 'stage-report', 1, 'md')];
   const task = section(renderBrief('reviewer', f.ctx({ model: 'opus', inputs: { notes: [], reports, diff, result: stageFile(f.dir, 'test', 'result', 1, 'json') } })), 'Task');

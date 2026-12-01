@@ -17,7 +17,7 @@ function repo(files) {
 }
 
 test('the branch name comes from the pattern', () => {
-  assert.equal(branchName('task/{id}', '362525'), 'task/362525');
+  assert.equal(branchName('task/{id}', '424242'), 'task/424242');
   assert.equal(branchName('feature/{id}-work', 'a-b'), 'feature/a-b-work');
 });
 
