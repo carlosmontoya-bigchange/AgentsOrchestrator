@@ -1832,3 +1832,28 @@ test('tests that failed keep no fingerprint, so they are never skipped', async (
   t.report('build', 'backend', NOTHING());
   assert.equal((await t.next()).action.question, 'Needs you: Build changed nothing and the tests still fail. What should happen?');
 });
+
+// ---- two rules of 0.2.4 that had no test of their own (0.2.5)
+
+test('a review that needs an answer when the loop is also used up asks for the answer', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const state = t.state();
+  state.returns = { ...state.returns, review: 2 };
+  writeState(t.dir, state);
+  const { r } = await reviewed(t, WAITS);
+  assert.equal(r.action.question, 'Needs you: the review needs your answer, 1 question. What should happen?');
+  assert.deepEqual(r.action.options.map((o) => o.label), TWO);
+});
+
+test('under Don\'t ask and when quiet a review that needs an answer parks the task', async () => {
+  const dont = await task(TRIVIAL, { mode: 'dontAsk' });
+  await dont.next();
+  const a = (await reviewed(dont, WAITS)).r;
+  assert.deepEqual([a.action.type, a.action.status, dont.state().round.build], ['end', 'blocked', 1]);
+  const quiet = await task(TRIVIAL);
+  await quiet.next();
+  await taskCli(quiet.h, 'quiet', quiet.id, 'on');
+  const b = (await reviewed(quiet, WAITS)).r;
+  assert.deepEqual([b.action.type, b.action.status, quiet.state().round.build], ['end', 'blocked', 1]);
+});
