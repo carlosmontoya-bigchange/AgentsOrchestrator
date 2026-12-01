@@ -10,6 +10,7 @@ const { firstMatch } = require('./lib/glob.js');
 const tasks = require('./lib/taskstore.js');
 const { fastOrder, writeWorkOrder } = require('./lib/workorder.js');
 const { runTests, isRunning } = require('./lib/testrun.js');
+const { fingerprintRepo } = require('./lib/gitwork.js');
 const engine = require('./lib/engine.js');
 
 const TASK_COMMANDS = ['start', 'status', 'quiet', 'test', 'next', 'answer'];
@@ -107,8 +108,18 @@ const handlers = {
     if (isRunning(dir, c.now())) throw new ConfigError('tests-running', `The tests of task ${id} are already running.`);
     const diff = JSON.parse(fs.readFileSync(tasks.stageFile(dir, 'build', 'diff', state.round.build, 'json'), 'utf8'));
     const round = state.round.test + 1;
+    // What is about to be tested: a later Build round that leaves every repo like this is not tested again.
+    // A repo with no fingerprint is simply tested again.
+    const testing = {};
+    for (const { id: repoId } of diff.repos) {
+      const repo = (config.repos || []).find((r) => r.id === repoId);
+      const known = (state.repos || {})[repoId];
+      try {
+        if (repo && known) testing[repoId] = fingerprintRepo(repo, known.base);
+      } catch { /* git could not say: no fingerprint */ }
+    }
     // The round is raised first: a run that dies half-way never shares its files with the next one.
-    tasks.writeState(dir, { ...state, round: { ...state.round, test: round } });
+    tasks.writeState(dir, { ...state, testing, round: { ...state.round, test: round } });
     const result = await runTests(config, dir, diff.repos.filter((r) => r.files.length > 0).map((r) => r.id), round, { env: c.env, platform: c.platform, now: c.now });
     tasks.writeState(dir, { ...tasks.readState(dir), step: 'ran' });
     return result;

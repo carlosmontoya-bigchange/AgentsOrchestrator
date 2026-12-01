@@ -406,7 +406,11 @@ function buildWaiting(c) {
   writeFileAtomic(tasks.stageFile(dir, 'build', 'diff', state.round.build, 'json'), JSON.stringify({ repos: measures, trivial: judged }, null, 2) + '\n');
 
   const changed = measures.some((m) => m.files.length > 0);
-  const after = stageAfter(c, 'build');
+  // Every repo is exactly as the tests last passed on it: running them again would say the same, so the Test
+  // stage is left out. A task from before 0.2.5 kept no fingerprint and is tested as before.
+  const tested = state.tested;
+  const same = Boolean(tested) && measures.every((m) => Boolean(tested.repos[m.id]) && tested.repos[m.id] === fingerprintRepo(m, m.base));
+  const after = stageAfter(c, same ? 'test' : 'build');
   const exceptions = got.items.flatMap((i) => i.report.markers.exceptions.map((x) => ({ key: i.key, text: x })));
   // Sent back by failing tests, the round left every repo as it found it: more rounds would repeat this one.
   // Any other round with nothing to change goes on, since the branch holds the work. A policy exception is
@@ -420,6 +424,7 @@ function buildWaiting(c) {
     ...Object.values(state.repos).flatMap((r) => r.warnings || []),
     ...(judged ? (judged.trivial ? ['Measured as trivial.'] : judged.reasons.map((r) => `Not trivial: ${r}`)) : []),
     ...exceptions.map((x) => `Not done, a policy needs your yes: ${x.key}: ${x.text}`),
+    ...(same ? [`The tests were not run again: no file changed since they passed in round ${tested.round}.`] : []),
   ];
   const report = stageReport(c, 'build', got.items, facts, [], [], !changed ? 'Nothing: Build changed no file.' : stuck ? 'Nothing: this round changed no file and the tests still fail.' : `${title(after.stage)}.`);
   // The notes stay: Build runs again with them and with the developer's answer.
@@ -512,6 +517,9 @@ function finishTest(c, items) {
   const next = !failed ? `${title(after.stage)}.` : again ? 'Back to Build with what failed.' : reroute ? 'The Orchestrator routes the task again.' : 'Nothing until you answer.';
   // What the run skipped is not a question, but the developer should see it once: it stays among the questions.
   const report = stageReport(c, 'test', items, facts, result.open, [], next);
+  // What a passing run tested is kept: a Build round that leaves it so is not tested again. A failing run keeps
+  // nothing, so an earlier pass is never taken for this one.
+  state.tested = failed ? null : { round: state.round.test, repos: state.testing || {} };
   if (!failed) {
     goTo(c, after.stage, after.step);
     return null;

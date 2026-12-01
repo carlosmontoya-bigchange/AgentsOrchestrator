@@ -1192,7 +1192,7 @@ test('a Build question left open with Continue is not asked again in a later rou
   assert.deepEqual(t.state().decisions[0], { kind: 'left-open', stage: 'build', questions: [WORDING], question: asked.action.file });
   const leftOpen = `The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:\n- ${WORDING}\n\n`;
   assert.ok(read(stageFile(t.dir, 'build', 'backend', 2, 'brief.md')).includes(leftOpen));
-  t.report('build', 'backend', rep({ evidence: SAFE, questions: 'Which wording should the greeting have?' }));
+  build(t, undefined, SAFE, { questions: 'Which wording should the greeting have?' });
   const again = await t.next();
   assert.deepEqual([again.action.type, again.stage], ['run', 'test'], 'asked once for this work order');
   assert.ok(read(again.show[0].report).includes('- Which wording should the greeting have?'), 'the stage report keeps it');
@@ -1298,7 +1298,7 @@ test('a policy exception left with Continue is not listed as left open; the ques
   await backToBuild(t, 'policy_exception');
   assert.deepEqual(t.state().decisions, [{ kind: 'left-open', stage: 'build', questions: [name], question: asked.action.file }]);
   assert.equal(read(stageFile(t.dir, 'build', 'backend', 2, 'brief.md')).includes('drop the old column'), false, 'going on without it is not a yes');
-  t.report('build', 'backend', rep({ evidence: SAFE, questions: name }));
+  build(t, undefined, SAFE, { questions: name });
   assert.equal((await t.next()).action.type, 'run', 'the question was shown beside the exception: it is not asked a second time');
 });
 
@@ -1383,14 +1383,16 @@ test('Continue with a change there runs Build again with the answer and the Test
   assert.ok(brief.includes(note) && brief.includes(stageFile(t.dir, 'test', 'tester', 1, 'md')));
 });
 
-test('a round sent back by the review that changes nothing goes on, as before', async () => {
+// It is not held up as a loop that stopped changing. Since 0.2.5 its tests are not run again: they passed on
+// exactly these files.
+test('a round sent back by the review that changes nothing goes on to the Review', async () => {
   const t = await task(TRIVIAL);
   await t.next();
   await throughReview(t, 'Verdict: changes');
   t.answer((await t.next()).action.checkpoint, 'continue');
   assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
   t.report('build', 'backend', rep({ evidence: SAFE }));
-  assert.deepEqual([(await t.next()).action.type, t.state().stage], ['run', 'test']);
+  assert.deepEqual([(await t.next()).action.type, t.state().stage, t.state().round.test], ['dispatch', 'review', 1]);
 });
 
 test('a round started by the developer\'s answer that has nothing to change goes on to Test', async () => {
@@ -1759,4 +1761,74 @@ test('a task started after a prompt says the mode at its very first step', async
   fs.writeFileSync(started.out.request_file, '# What is asked\n\nChange the greeting.\n');
   const r = (await taskCli(h, 'next', 'first', '--session', session)).out;
   assert.deepEqual([r.action.type, r.note], ['dispatch', MODE_LINES.auto]);
+});
+
+// ---- the tests do not run again when nothing changed (0.2.5)
+
+// A trivial task whose review needed an answer and got one: Build round 2 is dispatched, the tests passed in round 1.
+async function answered() {
+  const t = await task(TRIVIAL);
+  await t.next();
+  await reviewed(t, WAITS);
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Every greeting.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  return t;
+}
+const NOTHING = () => rep({ evidence: SAFE }); // a Build round that writes its report and changes no file
+
+test('the test run keeps a fingerprint of what it tested, and a passing run keeps it for later rounds', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  build(t);
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal(typeof t.state().testing[APP], 'string');
+  assert.equal(t.state().tested, undefined, 'not kept before the engine has read the result');
+  assert.equal((await t.next()).action.stage, 'review');
+  assert.deepEqual(t.state().tested, { round: 1, repos: t.state().testing });
+});
+
+test('after an answer that changes nothing, Build goes straight to the review', async () => {
+  const t = await answered();
+  t.report('build', 'backend', NOTHING());
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.stage, t.state().round.test], ['dispatch', 'review', 1], JSON.stringify(r.action));
+  assert.ok(r.show[0].lines.includes('The tests were not run again: no file changed since they passed in round 1.'), JSON.stringify(r.show[0].lines));
+  assert.ok(read(r.show[0].report).trimEnd().endsWith('Review.'));
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(stageFile(t.dir, 'test', 'result', 1, 'json')));
+});
+
+test('a Build round that changes a file runs the tests again', async () => {
+  const t = await answered();
+  build(t);
+  const r = await t.next();
+  assert.equal(r.action.type, 'run');
+  assert.equal(r.show[0].lines.some((l) => l.startsWith('The tests were not run again')), false);
+});
+
+test('a file changed by hand after the tests passed runs them again', async () => {
+  const t = await answered();
+  writeFiles(t.h.app, { 'notes.txt': 'by hand\n' });
+  t.report('build', 'backend', NOTHING());
+  assert.equal((await t.next()).action.type, 'run');
+});
+
+test('a task with no kept fingerprint runs its tests', async () => {
+  const t = await answered();
+  const state = t.state();
+  delete state.tested; // as a task that started on 0.2.4
+  delete state.testing;
+  writeState(t.dir, state);
+  t.report('build', 'backend', NOTHING());
+  assert.equal((await t.next()).action.type, 'run');
+});
+
+test('tests that failed keep no fingerprint, so they are never skipped', async () => {
+  const t = await sentBackByTests();
+  assert.equal(typeof t.state().testing[APP], 'string');
+  assert.equal(t.state().tested, null);
+  t.report('build', 'backend', NOTHING());
+  assert.equal((await t.next()).action.question, 'Needs you: Build changed nothing and the tests still fail. What should happen?');
 });
