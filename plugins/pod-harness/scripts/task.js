@@ -86,7 +86,11 @@ const handlers = {
       orchestrator: predicted === 'small' ? 'orchestrator_small' : 'orchestrator', stage: fast ? 'build' : 'understand',
     });
     if (fast) writeWorkOrder(dir, fastOrder(repos[0], f.place));
-    tasks.registerSession(c.env, f.session || c.env.CLAUDE_CODE_SESSION_ID, dir);
+    const session = f.session || c.env.CLAUDE_CODE_SESSION_ID;
+    tasks.registerSession(c.env, session, dir);
+    // The mode the hook noted at this session's last prompt, so the first step can say it and decide by it.
+    const last = tasks.readLastMode(c.env);
+    if (last && last.session === session) tasks.writeMode(dir, { value: last.value, at: last.at, event: 'UserPromptSubmit', session });
     return { id, dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted, ...(reason ? { reason } : {}) };
   },
 

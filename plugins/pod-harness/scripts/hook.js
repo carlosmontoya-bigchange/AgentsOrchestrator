@@ -2,13 +2,18 @@
 'use strict';
 // The plugin's only hook. It records the permission mode Claude reports, so a checkpoint knows how much to ask,
 // and after a compaction it reminds the session which task it was on. It never blocks, never fails and prints
-// nothing else. In a session with no pod-harness task it reads one small file and exits.
+// nothing else. In a session with no pod-harness task it only notes the session's mode, in one small file of the
+// harness home, so that a task started later knows the mode at its first step.
 const RECORDS_MODE = ['UserPromptSubmit', 'PreToolUse', 'SubagentStop'];
 
 function handle(input, env) {
   if (!input || typeof input !== 'object') return '';
   // Loaded here, inside the caller's try: a hook that cannot load its code must still exit quietly.
-  const { sessionTask, readState, writeMode } = require('./lib/taskstore.js');
+  const { sessionTask, readState, writeMode, writeLastMode } = require('./lib/taskstore.js');
+  const event = input.hook_event_name;
+  if (event === 'UserPromptSubmit' && typeof input.permission_mode === 'string') {
+    writeLastMode(env, { session: input.session_id, value: input.permission_mode, at: new Date().toISOString() });
+  }
   const dir = sessionTask(env, input.session_id);
   if (!dir) return '';
   const state = readState(dir); // throws when the folder holds no readable task: caught below
@@ -16,7 +21,6 @@ function handle(input, env) {
   const waiting = state.status === 'blocked' && Boolean(state.asking);
   if (state.status !== 'running' && !waiting) return '';
 
-  const event = input.hook_event_name;
   if (RECORDS_MODE.includes(event) && typeof input.permission_mode === 'string') {
     // mode.json, never state.json: the stage engine writes that one and the two must not overwrite each other.
     writeMode(dir, { value: input.permission_mode, at: new Date().toISOString(), event, session: input.session_id });

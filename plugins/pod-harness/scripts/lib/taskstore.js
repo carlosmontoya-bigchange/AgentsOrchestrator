@@ -121,6 +121,26 @@ function sessionTask(env, sessionId) {
   }
 }
 
+// The mode of the session that sent the last prompt, kept for a task that starts after it: its first step can
+// then read the mode. Nothing is written on a machine with no harness home.
+// shortcut: one file, the last writer wins, so a prompt in another session between a prompt and its "start"
+// loses the record and the task reads its mode one step later; one file per session if that is seen to matter.
+const lastModeFile = (env) => path.join(homeDir(env), 'last-mode.json');
+
+function writeLastMode(env, { session, value, at }) {
+  if (typeof session !== 'string' || !SESSION_ID.test(session) || !fs.existsSync(homeDir(env))) return;
+  writeFileAtomic(lastModeFile(env), JSON.stringify({ session, value, at }) + '\n');
+}
+
+function readLastMode(env) {
+  try {
+    const last = JSON.parse(fs.readFileSync(lastModeFile(env), 'utf8'));
+    return last && typeof last.session === 'string' && typeof last.value === 'string' ? last : null;
+  } catch {
+    return null;
+  }
+}
+
 function unregisterTask(env, dir) {
   let names = [];
   try {
@@ -180,5 +200,5 @@ function preflight(config, repoIds, platform, env = process.env) {
 
 module.exports = {
   taskId, taskDir, stageFile, createTask, readState, writeState, readMode, writeMode, logApproval, readApprovals,
-  registerSession, sessionTask, unregisterTask, listTasks, appendTaskNote, preflight,
+  registerSession, sessionTask, unregisterTask, writeLastMode, readLastMode, listTasks, appendTaskNote, preflight,
 };

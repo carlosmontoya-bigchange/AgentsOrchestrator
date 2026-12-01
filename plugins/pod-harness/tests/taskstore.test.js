@@ -134,3 +134,30 @@ test('preflight names a repo without a folder and a variable that is not set', (
   assert.equal(JSON.stringify(problems).includes('secret-value'), false);
   assert.deepEqual(store.preflight(config, [APP], 'win32', { NUGET_TOKEN: 'x' }).map((p) => p.message), ['App has no test command for win32.']);
 });
+
+// ---- the last mode of a session (0.2.5)
+
+test('the last mode of a session is kept in the harness home', () => {
+  const h = tempHome();
+  const record = { session: 'sess-1', value: 'auto', at: now.toISOString() };
+  store.writeLastMode(h.env, record);
+  assert.deepEqual(store.readLastMode(h.env), record);
+  assert.deepEqual(fs.readdirSync(h.dir), ['last-mode.json']);
+});
+
+test('no harness home, no last mode', () => {
+  const env = { POD_HARNESS_HOME: path.join(tempDir(), 'none') };
+  store.writeLastMode(env, { session: 'sess-1', value: 'auto', at: now.toISOString() });
+  assert.equal(fs.existsSync(env.POD_HARNESS_HOME), false);
+  assert.equal(store.readLastMode(env), null);
+});
+
+test('a last mode with a session id that is not one is not written, and a broken file reads as none', () => {
+  const h = tempHome();
+  store.writeLastMode(h.env, { session: '../../x', value: 'auto', at: now.toISOString() });
+  assert.deepEqual(fs.readdirSync(h.dir), []);
+  fs.writeFileSync(path.join(h.dir, 'last-mode.json'), '{ broken');
+  assert.equal(store.readLastMode(h.env), null);
+  fs.writeFileSync(path.join(h.dir, 'last-mode.json'), '{"session":"sess-1","value":7}');
+  assert.equal(store.readLastMode(h.env), null);
+});

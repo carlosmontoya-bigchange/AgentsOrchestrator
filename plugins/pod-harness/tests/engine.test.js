@@ -1746,3 +1746,17 @@ test('Continue past failing tests does not keep what the run skipped as a questi
   assert.equal((await t.next()).action.stage, 'review');
   assert.equal(read(stageFile(t.dir, 'review', 'reviewer', 1, 'brief.md')).includes(skipped), false);
 });
+
+// ---- the mode at the very first step (0.2.5)
+
+// The order a session has them: the prompt reaches the hook, the skill runs "start", then the first "next".
+test('a task started after a prompt says the mode at its very first step', async () => {
+  const h = podHome({ git: true });
+  const session = 'sess-first';
+  const prompt = { session_id: session, hook_event_name: 'UserPromptSubmit', permission_mode: 'auto' };
+  spawnSync(process.execPath, [HOOK], { input: JSON.stringify(prompt), env: { ...process.env, ...h.env }, encoding: 'utf8' });
+  const started = await taskCli(h, 'start', '--item', 'first', ...SMALL, '--session', session);
+  fs.writeFileSync(started.out.request_file, '# What is asked\n\nChange the greeting.\n');
+  const r = (await taskCli(h, 'next', 'first', '--session', session)).out;
+  assert.deepEqual([r.action.type, r.note], ['dispatch', MODE_LINES.auto]);
+});

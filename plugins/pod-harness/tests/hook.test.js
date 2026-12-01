@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pluginRoot, tempDir, tempHome } = require('./helpers');
-const { createTask, readMode, registerSession, writeState, readState } = require('../scripts/lib/taskstore.js');
+const { createTask, readMode, readLastMode, registerSession, writeState, readState } = require('../scripts/lib/taskstore.js');
 
 const HOOK = path.join(pluginRoot, 'scripts', 'hook.js');
 
@@ -27,12 +27,12 @@ function running(change = {}) {
 const event = (name, extra = {}) => ({ session_id: 'sess-1', hook_event_name: name, cwd: 'C:/x', permission_mode: 'acceptEdits', ...extra });
 const files = (dir) => fs.readdirSync(dir).sort();
 
-test('a session with no task: exit 0, no output, nothing written', () => {
+test('a session with no task: exit 0, no output, and only the last mode of the session is noted', () => {
   const h = tempHome();
   assert.deepEqual(hook(h, event('UserPromptSubmit', { prompt: 'hello' })), QUIET);
-  assert.deepEqual(files(h.dir), []);
+  assert.deepEqual(files(h.dir), ['last-mode.json']);
   assert.deepEqual(hook(h, event('SessionStart', { source: 'compact' })), QUIET);
-  assert.deepEqual(files(h.dir), []);
+  assert.deepEqual(files(h.dir), ['last-mode.json']);
 });
 
 test('stdin that is not JSON: exit 0, no output', () => {
@@ -133,4 +133,32 @@ test('a hook that cannot load its own code still exits 0 and prints nothing', ()
   fs.copyFileSync(HOOK, path.join(dir, 'hook.js')); // without scripts/lib beside it
   const r = spawnSync(process.execPath, [path.join(dir, 'hook.js')], { input: JSON.stringify(event('UserPromptSubmit')), encoding: 'utf8' });
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+});
+
+// ---- the last mode of a session, for a task that starts later (0.2.5)
+
+test('a prompt notes the session\'s mode in the harness home, with or without a task', () => {
+  const h = tempHome();
+  assert.deepEqual(hook(h, event('UserPromptSubmit', { permission_mode: 'auto' })), QUIET);
+  const last = readLastMode(h.env);
+  assert.deepEqual([last.session, last.value], ['sess-1', 'auto']);
+  assert.ok(Math.abs(Date.now() - new Date(last.at)) < 60000);
+  const r = running();
+  hook(r.h, event('UserPromptSubmit', { permission_mode: 'default' }));
+  assert.deepEqual([readLastMode(r.h.env).value, readMode(r.dir).value], ['default', 'default']);
+});
+
+test('only a prompt notes the last mode', () => {
+  const h = tempHome();
+  hook(h, event('PreToolUse', { tool_name: 'Agent' }));
+  hook(h, event('SubagentStop'));
+  hook(h, { session_id: 'sess-1', hook_event_name: 'UserPromptSubmit' });
+  hook(h, { session_id: '../../x', hook_event_name: 'UserPromptSubmit', permission_mode: 'auto' });
+  assert.deepEqual(files(h.dir), []);
+});
+
+test('the hook creates no harness home', () => {
+  const env = { POD_HARNESS_HOME: path.join(tempDir(), 'none') };
+  assert.deepEqual(hook({ env }, event('UserPromptSubmit')), QUIET);
+  assert.equal(fs.existsSync(env.POD_HARNESS_HOME), false);
 });
