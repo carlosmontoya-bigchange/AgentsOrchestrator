@@ -174,8 +174,14 @@ test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
   assert.match(text, /This is version 0\.2\.4/);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
-  assert.match(text, /A task says which mode the harness read once its first agent has started\./);
-  assert.match(text, /\*\*What you decided\.\*\*[^\n]*none asks it again[^\n]*once for each work order/);
+  assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
+  assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);
+  assert.match(text, /the Orchestrator, a Build agent or the Reviewer needs a decision, Build changed nothing, or a loop is used up\./);
+  assert.match(text, /In a session with no pod-harness task it only notes the session's permission mode in one small file of `~\/\.pod-harness`\./);
+  assert.match(text, /It does not follow a test home set with `POD_HARNESS_HOME`: every checkpoint of such a task is asked\./);
+  assert.match(text, /A Build round that changes no file since the tests passed does not run them again\./);
+  assert.ok(skill('task').includes('The hook does not follow a test home: the mode is then not read, and every checkpoint is asked.'));
+  assert.match(text, /\*\*What you decided\.\*\*[^\n]*None asks again what you answered, and none decides what you left open\.[^\n]*once for each work order/);
   assert.match(text, /\*\*A loop that stops changing\.\*\*[^\n]*changes nothing[^\n]*always shown[^\n]*never decided by an agent/);
   assert.match(text, /Needs you/);
   assert.match(text, /Agents take the permission mode of your session\. The harness sets none of its own\./);

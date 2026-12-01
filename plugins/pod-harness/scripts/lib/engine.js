@@ -32,8 +32,8 @@ const NOT_DONE = 'Not done by the harness in this version: commit, push, pull re
 // read it. A mode that cannot be read has its own note, at the first question.
 const NOTHING_ASKED = 'Nothing is asked. A task that needs you waits as blocked.';
 const MODE_LINE = {
-  default: 'Mode: Manual. Every checkpoint is asked.',
-  acceptEdits: 'Mode: Accept edits. Every checkpoint is asked.',
+  default: 'Mode: Manual. Every checkpoint your pod uses is asked.',
+  acceptEdits: 'Mode: Accept edits. Every checkpoint your pod uses is asked.',
   auto: 'Mode: Auto. A checkpoint is asked only when there is something to decide.',
   bypassPermissions: `Mode: Bypass permissions. ${NOTHING_ASKED}`,
   dontAsk: `Mode: Don't ask. ${NOTHING_ASKED}`,

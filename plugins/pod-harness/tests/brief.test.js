@@ -47,7 +47,7 @@ function fixture(id = '424242', stateChange = {}) {
 // The sentence above the questions the developer left open, by the kind of agent.
 const OPEN = {
   orchestrator: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Plan what can be built without them. If no plan is possible without an answer, put the question in the work order again:',
-  reviewer: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with `Needs an answer: yes`:',
+  reviewer: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Review what you can without them. If you cannot approve without an answer, write the question under Questions again, in the same words, and end Evidence with `Needs an answer: yes`:',
   other: 'The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:',
 };
 const SINCE = 'The developer left these open earlier and has answered since. Where a note above answers one, it is decided. The rest are still open: do not decide them yourself:';
@@ -355,7 +355,7 @@ test('a question left open before a later answer is listed as answered since', (
 test('the Reviewer\'s brief names both marker lines, and the Orchestrator\'s says a choice is a question', () => {
   const f = fixture();
   const reviewer = section(renderBrief('reviewer', f.ctx()), 'Your part');
-  assert.ok(reviewer.includes('End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`.'));
+  assert.ok(reviewer.includes('End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`. With yes, write that question under Questions.'));
   const orchestrator = section(renderBrief('orchestrator', f.ctx()), 'Your part');
   assert.ok(orchestrator.includes('- risks: what could go wrong. Never a choice you made. When the job can be built in two ways that behave differently for a user, that is a question: write it under questions and say which way the work order takes.'));
   assert.equal(section(renderBrief('tester', f.ctx()), 'Your part').includes('Needs an answer'), false);

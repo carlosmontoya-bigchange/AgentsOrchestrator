@@ -1202,7 +1202,7 @@ test('a Build question left open with Continue is not asked again in a later rou
   assert.equal((await t.next()).action.stage, 'review');
   const review = read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md'));
   // The Reviewer has its own sentence since 0.2.4: it may put again a question that blocks its approval.
-  const forReview = `Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${WORDING}\n\n`;
+  const forReview = `Review what you can without them. If you cannot approve without an answer, write the question under Questions again, in the same words, and end Evidence with \`Needs an answer: yes\`:\n- ${WORDING}\n\n`;
   assert.ok(review.includes(forReview) && !review.includes('Which wording should the greeting have?'), 'the developer did not see the later question: no brief says so');
   t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
   t.answer((await t.next()).action.checkpoint, 'continue');
@@ -1572,7 +1572,7 @@ test('without the line the first review may be passed over, and the second asks'
   t.answer('review_result', 'continue');
   assert.equal((await t.next()).action.stage, 'build');
   const second = (await reviewed(t, asks)).r;
-  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${EVERY}\n`));
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`write the question under Questions again, in the same words, and end Evidence with \`Needs an answer: yes\`:\n- ${EVERY}\n`));
   assert.deepEqual([second.action.checkpoint, second.action.options.map((o) => o.label)], ['needs_you', TWO]);
   assert.ok(second.action.summary.includes(`**You decide**\n- ${EVERY}\n`));
   assert.equal(second.action.summary.includes('Left open so far'), false, 'the same line is not listed twice');
@@ -1619,8 +1619,8 @@ test('a review that asks after a question was passed over asks at once, and an a
 // ---- the mode at the start, and a sensitive change stays one (0.2.4)
 
 const MODE_LINES = {
-  default: 'Mode: Manual. Every checkpoint is asked.',
-  acceptEdits: 'Mode: Accept edits. Every checkpoint is asked.',
+  default: 'Mode: Manual. Every checkpoint your pod uses is asked.',
+  acceptEdits: 'Mode: Accept edits. Every checkpoint your pod uses is asked.',
   auto: 'Mode: Auto. A checkpoint is asked only when there is something to decide.',
   bypassPermissions: 'Mode: Bypass permissions. Nothing is asked. A task that needs you waits as blocked.',
   dontAsk: 'Mode: Don\'t ask. Nothing is asked. A task that needs you waits as blocked.',
