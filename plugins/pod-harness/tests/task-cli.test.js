@@ -239,3 +239,71 @@ test('start takes no Plan mode from the last prompt', async () => {
   const { out } = await taskCli(h, 'start', '--item', '3', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
   assert.equal(readMode(out.dir), null);
 });
+
+// ---- the pod's skill for work items (0.2.6)
+
+const ITEM_SKILL = 'team-tools:refine-item';
+// A pod with a tracker that names its skill for work items. intake: null leaves the key out.
+function itemPod(tracker = 'azure-devops', intake = [ITEM_SKILL]) {
+  const h = podHome();
+  store.patchLayer('example', 'base', 'Pod', { tracker: { type: tracker } }, h.env);
+  if (intake !== null) store.patchLayer('example', 'base', 'Skills', { intake }, h.env);
+  return h;
+}
+const intake = async (h, session = 'sess-1') => (await taskCli(h, 'intake', '--session', session)).out;
+// Every file under a folder with its text, so a command that writes nothing can be seen to write nothing.
+const tree = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map(String).sort()
+  .map((f) => (fs.statSync(path.join(dir, f)).isFile() ? `${f}: ${fs.readFileSync(path.join(dir, f), 'utf8')}` : f)) : []);
+
+test('intake asks in Manual and Accept edits', async () => {
+  const h = itemPod();
+  for (const value of ['default', 'acceptEdits']) {
+    writeLastMode(h.env, { session: 'sess-1', value, at: PROMPTED });
+    assert.deepEqual(await intake(h), { skill: ITEM_SKILL, ask: true, mode: value }, value);
+  }
+});
+
+test('intake does not ask in Auto, Plan, Bypass permissions and Don\'t ask', async () => {
+  const h = itemPod();
+  for (const value of ['auto', 'plan', 'bypassPermissions', 'dontAsk']) {
+    writeLastMode(h.env, { session: 'sess-1', value, at: PROMPTED });
+    assert.deepEqual(await intake(h), { skill: ITEM_SKILL, ask: false, mode: value }, value);
+  }
+});
+
+test('intake asks when the mode is not known: no note, another session, or a broken note', async () => {
+  const h = itemPod();
+  const unknown = { skill: ITEM_SKILL, ask: true, mode: null };
+  assert.deepEqual(await intake(h), unknown, 'no note');
+  writeLastMode(h.env, { session: 'sess-2', value: 'auto', at: PROMPTED });
+  assert.deepEqual(await intake(h), unknown, 'the note of another session');
+  fs.writeFileSync(path.join(h.dir, 'last-mode.json'), '{ broken');
+  const r = await taskCli(h, 'intake', '--session', 'sess-1');
+  assert.deepEqual([r.code, r.out], [0, unknown], 'a broken note');
+});
+
+test('intake names no skill without a tracker, without the key, or with a key that is not one name', async () => {
+  const none = { skill: null, ask: false, mode: null };
+  assert.deepEqual(await intake(itemPod('none')), none, 'no tracker');
+  assert.deepEqual(await intake(itemPod('azure-devops', null)), none, 'no key');
+  assert.deepEqual(await intake(itemPod('azure-devops', [])), none, 'an empty list');
+  assert.deepEqual(await intake(itemPod('azure-devops', [ITEM_SKILL, 'team-tools:new-item'])), none, 'two names');
+});
+
+test('intake offers the skill with any tracker', async () => {
+  assert.equal((await intake(itemPod('github'))).skill, ITEM_SKILL);
+});
+
+test('intake writes nothing', async () => {
+  const h = itemPod();
+  writeLastMode(h.env, { session: 'sess-1', value: 'default', at: PROMPTED });
+  const before = [tree(h.dir), tree(h.ws)];
+  await intake(h);
+  assert.deepEqual([tree(h.dir), tree(h.ws)], before);
+  assert.equal(fs.existsSync(h.work), false, 'no work folder, so no task');
+});
+
+test('intake refuses words it does not know', async () => {
+  const r = await taskCli(itemPod(), 'intake', '424242');
+  assert.deepEqual([r.code, r.out.error.code], [1, 'bad-argument']);
+});
