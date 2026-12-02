@@ -230,3 +230,12 @@ test('start takes no mode from another session, and none when no prompt was note
   const other = await taskCli(h, 'start', '--item', '2', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
   assert.equal(readMode(other.out.dir), null);
 });
+
+// The prompt came in Plan mode, the developer approved the plan, and the approval is no prompt: the note still
+// says plan when "start" runs. Taking it would stop the first step with "Plan mode is on".
+test('start takes no Plan mode from the last prompt', async () => {
+  const h = podHome();
+  writeLastMode(h.env, { session: 'sess-1', value: 'plan', at: PROMPTED });
+  const { out } = await taskCli(h, 'start', '--item', '3', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  assert.equal(readMode(out.dir), null);
+});

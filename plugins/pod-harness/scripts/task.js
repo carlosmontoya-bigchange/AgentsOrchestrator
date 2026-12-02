@@ -90,8 +90,10 @@ const handlers = {
     const session = f.session || c.env.CLAUDE_CODE_SESSION_ID;
     tasks.registerSession(c.env, session, dir);
     // The mode the hook noted at this session's last prompt, so the first step can say it and decide by it.
+    // Plan mode is not taken: the skill starts a task only after the plan was approved, and that approval is
+    // no prompt, so the note is out of date.
     const last = tasks.readLastMode(c.env);
-    if (last && last.session === session) tasks.writeMode(dir, { value: last.value, at: last.at, event: 'UserPromptSubmit', session });
+    if (last && last.session === session && last.value !== 'plan') tasks.writeMode(dir, { value: last.value, at: last.at, event: 'UserPromptSubmit', session });
     return { id, dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted, ...(reason ? { reason } : {}) };
   },
 

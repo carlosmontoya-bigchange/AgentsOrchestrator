@@ -178,8 +178,9 @@ test('the README says how a task asks when it cannot go on', () => {
   assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);
   assert.match(text, /the Orchestrator, a Build agent or the Reviewer needs a decision, Build changed nothing, or a loop is used up\./);
   assert.match(text, /In a session with no pod-harness task it only notes the session's permission mode in one small file of `~\/\.pod-harness`\./);
-  assert.match(text, /It does not follow a test home set with `POD_HARNESS_HOME`: every checkpoint of such a task is asked\./);
-  assert.match(text, /A Build round that changes no file since the tests passed does not run them again\./);
+  assert.match(text, /It reads the harness home from the environment Claude Code started in\. A test home given only on the commands, with `POD_HARNESS_HOME`, is not followed: every checkpoint of such a task is asked\./);
+  assert.match(text, /goes back to Build twice\. After that the task asks you/);
+  assert.match(text, /fresh set of rounds\. A Build round that changes no file since the tests passed does not run them again; a file that git ignores does not count\./);
   assert.ok(skill('task').includes('The hook does not follow a test home: the mode is then not read, and every checkpoint is asked.'));
   assert.match(text, /\*\*What you decided\.\*\*[^\n]*None asks again what you answered, and none decides what you left open\.[^\n]*once for each work order/);
   assert.match(text, /\*\*A loop that stops changing\.\*\*[^\n]*changes nothing[^\n]*always shown[^\n]*never decided by an agent/);

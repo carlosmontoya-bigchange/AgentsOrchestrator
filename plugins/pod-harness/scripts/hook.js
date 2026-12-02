@@ -12,7 +12,8 @@ function handle(input, env) {
   const { sessionTask, readState, writeMode, writeLastMode } = require('./lib/taskstore.js');
   const event = input.hook_event_name;
   if (event === 'UserPromptSubmit' && typeof input.permission_mode === 'string') {
-    writeLastMode(env, { session: input.session_id, value: input.permission_mode, at: new Date().toISOString() });
+    // A note that cannot be written must not stop the record of the task below: the next prompt notes it.
+    try { writeLastMode(env, { session: input.session_id, value: input.permission_mode, at: new Date().toISOString() }); } catch { /* see above */ }
   }
   const dir = sessionTask(env, input.session_id);
   if (!dir) return '';

@@ -7,6 +7,7 @@ const { pluginRoot, APP, WEB, podHome, podConfig, taskCli, git, writeFiles } = r
 const store = require('../scripts/lib/store.js');
 const { readState, writeState, writeMode, readApprovals, sessionTask, stageFile } = require('../scripts/lib/taskstore.js');
 const engine = require('../scripts/lib/engine.js');
+const { fingerprintRepo } = require('../scripts/lib/gitwork.js');
 
 const { spawnSync } = require('node:child_process');
 
@@ -1795,7 +1796,8 @@ test('after an answer that changes nothing, Build goes straight to the review', 
   t.report('build', 'backend', NOTHING());
   const r = await t.next();
   assert.deepEqual([r.action.type, r.action.stage, t.state().round.test], ['dispatch', 'review', 1], JSON.stringify(r.action));
-  assert.ok(r.show[0].lines.includes('The tests were not run again: no file changed since they passed in round 1.'), JSON.stringify(r.show[0].lines));
+  // "since the Test stage", not "since they passed": in a pod with no test command nothing ran in that stage.
+  assert.ok(r.show[0].lines.includes('The tests were not run again: no file changed since the Test stage of round 1.'), JSON.stringify(r.show[0].lines));
   assert.ok(read(r.show[0].report).trimEnd().endsWith('Review.'));
   assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(stageFile(t.dir, 'test', 'result', 1, 'json')));
 });
@@ -1831,6 +1833,43 @@ test('tests that failed keep no fingerprint, so they are never skipped', async (
   assert.equal(t.state().tested, null);
   t.report('build', 'backend', NOTHING());
   assert.equal((await t.next()).action.question, 'Needs you: Build changed nothing and the tests still fail. What should happen?');
+});
+
+test('with two repos, a round that changes only one of them runs the tests again', async () => {
+  const t = await task(FULL);
+  await understood(t, order({ repos: [APP, WEB], agents: [agent('backend'), agent('frontend', WEB)] }));
+  assert.equal((await t.next()).action.stage, 'build');
+  writeFiles(t.h.web, { 'src/greeting.ts': 'hello, pod\n' });
+  t.report('build', 'frontend', NOTHING());
+  assert.equal((await reviewed(t, WAITS)).r.action.checkpoint, 'needs_you');
+  assert.deepEqual(Object.keys(t.state().tested.repos).sort(), [APP, WEB].sort(), 'both repos were tested and passed');
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Every greeting.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  t.report('build', 'backend', NOTHING()); // App stays as it was tested
+  writeFiles(t.h.web, { 'src/greeting.ts': 'hello, every pod\n' });
+  t.report('build', 'frontend', NOTHING());
+  assert.equal((await t.next()).action.type, 'run');
+});
+
+// The tests pass, a later round breaks them, the round after puts every file back as it passed: the kept
+// fingerprint of the pass must be gone, or the Review would be given the failing result as the last one.
+test('a pass, then a failure, then the files put back as they passed: the tests run again', async () => {
+  const failsWithFile = 'node -e "process.exit(require(\'fs\').existsSync(\'fail.txt\') ? 1 : 0)"';
+  const t = await task(TRIVIAL, { setup: (h) => store.patchLayer('example', 'base', 'Repos', [{ id: APP, test: failsWithFile }], h.env) });
+  await t.next();
+  await throughReview(t, 'Verdict: changes');
+  const passed = t.state().tested.repos[APP];
+  t.answer((await t.next()).action.checkpoint, 'continue');
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
+  writeFiles(t.h.app, { 'fail.txt': 'x\n' });
+  t.report('build', 'backend', NOTHING());
+  assert.deepEqual([(await failTests(t)).action.stage, t.state().round.build], ['build', 3]);
+  fs.rmSync(path.join(t.h.app, 'fail.txt'));
+  t.report('build', 'backend', NOTHING());
+  assert.equal(fingerprintRepo({ path: t.h.app }, t.state().repos[APP].base), passed, 'the files are as they passed');
+  assert.equal((await t.next()).action.type, 'run', 'but the last run failed');
 });
 
 // ---- two rules of 0.2.4 that had no test of their own (0.2.5)

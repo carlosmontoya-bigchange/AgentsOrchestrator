@@ -157,6 +157,13 @@ test('only a prompt notes the last mode', () => {
   assert.deepEqual(files(h.dir), []);
 });
 
+test('a last mode that cannot be written does not stop the record of the task', () => {
+  const { h, dir } = running();
+  fs.mkdirSync(path.join(h.dir, 'last-mode.json')); // a folder in the file's place: the write fails
+  assert.deepEqual(hook(h, event('UserPromptSubmit', { permission_mode: 'auto' })), QUIET);
+  assert.equal((readMode(dir) || {}).value, 'auto');
+});
+
 test('the hook creates no harness home', () => {
   const env = { POD_HARNESS_HOME: path.join(tempDir(), 'none') };
   assert.deepEqual(hook({ env }, event('UserPromptSubmit')), QUIET);

@@ -408,6 +408,8 @@ function buildWaiting(c) {
   const changed = measures.some((m) => m.files.length > 0);
   // Every repo is exactly as the tests last passed on it: running them again would say the same, so the Test
   // stage is left out. A task from before 0.2.5 kept no fingerprint and is tested as before.
+  // shortcut: a file git ignores is not in the fingerprint, so a round that changes only such a file is not
+  // tested again; count ignored files when a pod's tests read one.
   const tested = state.tested;
   const same = Boolean(tested) && measures.every((m) => Boolean(tested.repos[m.id]) && tested.repos[m.id] === fingerprintRepo(m, m.base));
   const after = stageAfter(c, same ? 'test' : 'build');
@@ -424,7 +426,7 @@ function buildWaiting(c) {
     ...Object.values(state.repos).flatMap((r) => r.warnings || []),
     ...(judged ? (judged.trivial ? ['Measured as trivial.'] : judged.reasons.map((r) => `Not trivial: ${r}`)) : []),
     ...exceptions.map((x) => `Not done, a policy needs your yes: ${x.key}: ${x.text}`),
-    ...(same ? [`The tests were not run again: no file changed since they passed in round ${tested.round}.`] : []),
+    ...(same ? [`The tests were not run again: no file changed since the Test stage of round ${tested.round}.`] : []),
   ];
   const report = stageReport(c, 'build', got.items, facts, [], [], !changed ? 'Nothing: Build changed no file.' : stuck ? 'Nothing: this round changed no file and the tests still fail.' : `${title(after.stage)}.`);
   // The notes stay: Build runs again with them and with the developer's answer.
@@ -686,8 +688,9 @@ async function next(ctx) {
   if (state.status === 'stopped') state.status = 'running';
   if (state.asking) return done({ action: askAction(state.asking), say: `Checkpoint: ${state.asking.ask.header}.` });
 
-  // The hook first records the mode when the first agent starts, so the first step of a new task cannot read
-  // it: the line is said at the first step that can. A task that has passed a checkpoint says nothing.
+  // A task started after a prompt knows the mode at its first step. One that does not, as with a test home or
+  // after an approved plan, says the line at the first step that can read it, once its first agent has
+  // started. A task that has passed a checkpoint says nothing.
   if (!state.mode_said && state.asked.length === 0 && !state.quiet) {
     const line = MODE_LINE[recordedMode(c)];
     if (line) {
