@@ -5,17 +5,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { APP, WEB, podHome, taskCli } = require('./helpers');
 const store = require('../scripts/lib/store.js');
-const { readState, writeState, sessionTask } = require('../scripts/lib/taskstore.js');
+const { readState, writeState, sessionTask, readMode, writeLastMode } = require('../scripts/lib/taskstore.js');
 const { TASK_COMMANDS } = require('../scripts/task.js');
 
 test('start creates the folder, the state and the session entry', async () => {
   const h = podHome();
-  const { code, out } = await taskCli(h, 'start', '--item', '362525', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
-  const dir = path.join(h.work, '362525');
-  assert.deepEqual([code, out], [0, { id: '362525', dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted: 'small' }]);
+  const { code, out } = await taskCli(h, 'start', '--item', '424242', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  const dir = path.join(h.work, '424242');
+  assert.deepEqual([code, out], [0, { id: '424242', dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted: 'small' }]);
   const state = readState(dir);
   assert.deepEqual([state.id, state.pod, state.item, state.predicted, state.path, state.size, state.orchestrator, state.stage, state.step, state.created],
-    ['362525', 'example', '362525', 'small', 'full', null, 'orchestrator_small', 'understand', 'ready', '2026-11-24T10:00:00.000Z']);
+    ['424242', 'example', '424242', 'small', 'full', null, 'orchestrator_small', 'understand', 'ready', '2026-11-24T10:00:00.000Z']);
   assert.equal(sessionTask(h.env, 'sess-1'), dir);
 });
 
@@ -209,4 +209,33 @@ test('next leaves the session\'s registration alone when it already names the ta
   assert.equal(fs.readFileSync(file, 'utf8'), same);
   await taskCli(h, 'next', '9', '--session', 'sess-other');
   assert.equal(sessionTask(h.env, 'sess-other'), out.dir);
+});
+
+// ---- the mode at the first step (0.2.5)
+
+const PROMPTED = '2026-11-24T09:59:00.000Z';
+
+test('start hands the last mode of the session to the new task', async () => {
+  const h = podHome();
+  writeLastMode(h.env, { session: 'sess-1', value: 'auto', at: PROMPTED });
+  const { out } = await taskCli(h, 'start', '--item', '424242', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  assert.deepEqual(readMode(out.dir), { value: 'auto', at: PROMPTED, event: 'UserPromptSubmit', session: 'sess-1' });
+});
+
+test('start takes no mode from another session, and none when no prompt was noted', async () => {
+  const h = podHome();
+  const none = await taskCli(h, 'start', '--item', '1', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  assert.equal(readMode(none.out.dir), null);
+  writeLastMode(h.env, { session: 'sess-2', value: 'auto', at: PROMPTED });
+  const other = await taskCli(h, 'start', '--item', '2', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  assert.equal(readMode(other.out.dir), null);
+});
+
+// The prompt came in Plan mode, the developer approved the plan, and the approval is no prompt: the note still
+// says plan when "start" runs. Taking it would stop the first step with "Plan mode is on".
+test('start takes no Plan mode from the last prompt', async () => {
+  const h = podHome();
+  writeLastMode(h.env, { session: 'sess-1', value: 'plan', at: PROMPTED });
+  const { out } = await taskCli(h, 'start', '--item', '3', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  assert.equal(readMode(out.dir), null);
 });

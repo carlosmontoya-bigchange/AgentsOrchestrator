@@ -8,7 +8,7 @@ const wo = require('../scripts/lib/workorder.js');
 
 // The example of the plan: one backend agent in App.
 const example = (change = {}) => ({
-  format: 1, size: 'S', summary: 'Add a stock line type to the quote export.', repos: [APP],
+  format: 1, size: 'S', summary: 'Change the greeting on the home page.', repos: [APP],
   agents: [{ stage: 'build', agent: 'backend', repo: APP, job: 'Add the line type to QuoteExport and its unit tests.', effort: 'medium', read: ['src/Quotes/QuoteExport.cs:40-90'] }],
   checks: [], risks: [], questions: [], debate: false, ...change,
 });

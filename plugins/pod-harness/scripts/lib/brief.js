@@ -12,7 +12,7 @@ const STAGE = { explorer: 'understand', orchestrator: 'understand', build: 'buil
 const MARKER = {
   build: 'End your Evidence section with one line: `Sensitive change: yes` or `Sensitive change: no`. Say yes when the change touches money, tax or payment logic, permissions or sign-in, or a contract other code depends on.',
   tester: 'End your Evidence section with one line: `Result: pass` or `Result: fail`.',
-  reviewer: 'End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`.',
+  reviewer: 'End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`. With yes, write that question under Questions.',
 };
 const MAX_FILES_LISTED = 60;
 
@@ -124,7 +124,7 @@ const list = (title, items) => (items.length ? [title, ...items.map((i) => `- ${
 // and the Reviewer, whose plan or verdict can depend on the answer, may put it to the developer again.
 const LEFT_OPEN = {
   orchestrator: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Plan what can be built without them. If no plan is possible without an answer, put the question in the work order again:',
-  reviewer: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with `Needs an answer: yes`:',
+  reviewer: 'The developer saw these questions and chose to go on without answering. Do not decide them yourself. Review what you can without them. If you cannot approve without an answer, write the question under Questions again, in the same words, and end Evidence with `Needs an answer: yes`:',
   other: 'The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:',
 };
 // No script can tell which question a note answers, so none is dropped: the agent reads the note.

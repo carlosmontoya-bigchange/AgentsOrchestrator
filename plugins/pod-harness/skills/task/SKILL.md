@@ -23,7 +23,7 @@ The request: $ARGUMENTS
 - Never ask the developer to type an approval phrase. A checkpoint is one question with buttons, raised with the question dialog.
 - Never print or store a secret. Never copy a customer's name or data into a file.
 - If a command prints `{"error": ...}`, say what it says in plain words. For `no-pod` or `no-work-dir` the set-up is not finished: offer `/pod-harness:setup`.
-- If the developer gives a home folder for testing, start every command with `POD_HARNESS_HOME="<folder>"` in Bash. In PowerShell run `$env:POD_HARNESS_HOME = '<folder>'` once first.
+- If the developer gives a home folder for testing, start every command with `POD_HARNESS_HOME="<folder>"` in Bash. In PowerShell run `$env:POD_HARNESS_HOME = '<folder>'` once first. The hook does not follow a test home: the mode is then not read, and every checkpoint is asked.
 - Keep your own messages short.
 
 ## Continuing a task

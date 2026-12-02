@@ -135,9 +135,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.4 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.5 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.4');
+  assert.equal(plugin.version, '0.2.5');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -172,10 +172,17 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.4/);
+  assert.match(text, /This is version 0\.2\.5/);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
-  assert.match(text, /A task says which mode the harness read once its first agent has started\./);
-  assert.match(text, /\*\*What you decided\.\*\*[^\n]*none asks it again[^\n]*once for each work order/);
+  assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
+  assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);
+  assert.match(text, /the Orchestrator, a Build agent or the Reviewer needs a decision, Build changed nothing, or a loop is used up\./);
+  assert.match(text, /In a session with no pod-harness task it only notes the session's permission mode in one small file of `~\/\.pod-harness`\./);
+  assert.match(text, /It reads the harness home from the environment Claude Code started in\. A test home given only on the commands, with `POD_HARNESS_HOME`, is not followed: every checkpoint of such a task is asked\./);
+  assert.match(text, /goes back to Build twice\. After that the task asks you/);
+  assert.match(text, /fresh set of rounds\. A Build round that changes no file since the tests passed does not run them again; a file that git ignores does not count\./);
+  assert.ok(skill('task').includes('The hook does not follow a test home: the mode is then not read, and every checkpoint is asked.'));
+  assert.match(text, /\*\*What you decided\.\*\*[^\n]*None asks again what you answered, and none decides what you left open\.[^\n]*once for each work order/);
   assert.match(text, /\*\*A loop that stops changing\.\*\*[^\n]*changes nothing[^\n]*always shown[^\n]*never decided by an agent/);
   assert.match(text, /Needs you/);
   assert.match(text, /Agents take the permission mode of your session\. The harness sets none of its own\./);

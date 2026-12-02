@@ -7,6 +7,7 @@ const { pluginRoot, APP, WEB, podHome, podConfig, taskCli, git, writeFiles } = r
 const store = require('../scripts/lib/store.js');
 const { readState, writeState, writeMode, readApprovals, sessionTask, stageFile } = require('../scripts/lib/taskstore.js');
 const engine = require('../scripts/lib/engine.js');
+const { fingerprintRepo } = require('../scripts/lib/gitwork.js');
 
 const { spawnSync } = require('node:child_process');
 
@@ -1192,7 +1193,7 @@ test('a Build question left open with Continue is not asked again in a later rou
   assert.deepEqual(t.state().decisions[0], { kind: 'left-open', stage: 'build', questions: [WORDING], question: asked.action.file });
   const leftOpen = `The developer saw these questions and chose to go on without answering. Do not ask them again and do not decide them yourself. Do what your job allows without them, and say under Notes what you left:\n- ${WORDING}\n\n`;
   assert.ok(read(stageFile(t.dir, 'build', 'backend', 2, 'brief.md')).includes(leftOpen));
-  t.report('build', 'backend', rep({ evidence: SAFE, questions: 'Which wording should the greeting have?' }));
+  build(t, undefined, SAFE, { questions: 'Which wording should the greeting have?' });
   const again = await t.next();
   assert.deepEqual([again.action.type, again.stage], ['run', 'test'], 'asked once for this work order');
   assert.ok(read(again.show[0].report).includes('- Which wording should the greeting have?'), 'the stage report keeps it');
@@ -1202,7 +1203,7 @@ test('a Build question left open with Continue is not asked again in a later rou
   assert.equal((await t.next()).action.stage, 'review');
   const review = read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md'));
   // The Reviewer has its own sentence since 0.2.4: it may put again a question that blocks its approval.
-  const forReview = `Review what you can without them. If you cannot approve without an answer, write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${WORDING}\n\n`;
+  const forReview = `Review what you can without them. If you cannot approve without an answer, write the question under Questions again, in the same words, and end Evidence with \`Needs an answer: yes\`:\n- ${WORDING}\n\n`;
   assert.ok(review.includes(forReview) && !review.includes('Which wording should the greeting have?'), 'the developer did not see the later question: no brief says so');
   t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
   t.answer((await t.next()).action.checkpoint, 'continue');
@@ -1298,7 +1299,7 @@ test('a policy exception left with Continue is not listed as left open; the ques
   await backToBuild(t, 'policy_exception');
   assert.deepEqual(t.state().decisions, [{ kind: 'left-open', stage: 'build', questions: [name], question: asked.action.file }]);
   assert.equal(read(stageFile(t.dir, 'build', 'backend', 2, 'brief.md')).includes('drop the old column'), false, 'going on without it is not a yes');
-  t.report('build', 'backend', rep({ evidence: SAFE, questions: name }));
+  build(t, undefined, SAFE, { questions: name });
   assert.equal((await t.next()).action.type, 'run', 'the question was shown beside the exception: it is not asked a second time');
 });
 
@@ -1383,14 +1384,16 @@ test('Continue with a change there runs Build again with the answer and the Test
   assert.ok(brief.includes(note) && brief.includes(stageFile(t.dir, 'test', 'tester', 1, 'md')));
 });
 
-test('a round sent back by the review that changes nothing goes on, as before', async () => {
+// It is not held up as a loop that stopped changing. Since 0.2.5 its tests are not run again: they passed on
+// exactly these files.
+test('a round sent back by the review that changes nothing goes on to the Review', async () => {
   const t = await task(TRIVIAL);
   await t.next();
   await throughReview(t, 'Verdict: changes');
   t.answer((await t.next()).action.checkpoint, 'continue');
   assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
   t.report('build', 'backend', rep({ evidence: SAFE }));
-  assert.deepEqual([(await t.next()).action.type, t.state().stage], ['run', 'test']);
+  assert.deepEqual([(await t.next()).action.type, t.state().stage, t.state().round.test], ['dispatch', 'review', 1]);
 });
 
 test('a round started by the developer\'s answer that has nothing to change goes on to Test', async () => {
@@ -1570,7 +1573,7 @@ test('without the line the first review may be passed over, and the second asks'
   t.answer('review_result', 'continue');
   assert.equal((await t.next()).action.stage, 'build');
   const second = (await reviewed(t, asks)).r;
-  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`write the question under Questions again and end Evidence with \`Needs an answer: yes\`:\n- ${EVERY}\n`));
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(`write the question under Questions again, in the same words, and end Evidence with \`Needs an answer: yes\`:\n- ${EVERY}\n`));
   assert.deepEqual([second.action.checkpoint, second.action.options.map((o) => o.label)], ['needs_you', TWO]);
   assert.ok(second.action.summary.includes(`**You decide**\n- ${EVERY}\n`));
   assert.equal(second.action.summary.includes('Left open so far'), false, 'the same line is not listed twice');
@@ -1617,8 +1620,8 @@ test('a review that asks after a question was passed over asks at once, and an a
 // ---- the mode at the start, and a sensitive change stays one (0.2.4)
 
 const MODE_LINES = {
-  default: 'Mode: Manual. Every checkpoint is asked.',
-  acceptEdits: 'Mode: Accept edits. Every checkpoint is asked.',
+  default: 'Mode: Manual. Every checkpoint your pod uses is asked.',
+  acceptEdits: 'Mode: Accept edits. Every checkpoint your pod uses is asked.',
   auto: 'Mode: Auto. A checkpoint is asked only when there is something to decide.',
   bypassPermissions: 'Mode: Bypass permissions. Nothing is asked. A task that needs you waits as blocked.',
   dontAsk: 'Mode: Don\'t ask. Nothing is asked. A task that needs you waits as blocked.',
@@ -1745,4 +1748,151 @@ test('Continue past failing tests does not keep what the run skipped as a questi
   t.answer('needs_you', 'continue');
   assert.equal((await t.next()).action.stage, 'review');
   assert.equal(read(stageFile(t.dir, 'review', 'reviewer', 1, 'brief.md')).includes(skipped), false);
+});
+
+// ---- the mode at the very first step (0.2.5)
+
+// The order a session has them: the prompt reaches the hook, the skill runs "start", then the first "next".
+test('a task started after a prompt says the mode at its very first step', async () => {
+  const h = podHome({ git: true });
+  const session = 'sess-first';
+  const prompt = { session_id: session, hook_event_name: 'UserPromptSubmit', permission_mode: 'auto' };
+  spawnSync(process.execPath, [HOOK], { input: JSON.stringify(prompt), env: { ...process.env, ...h.env }, encoding: 'utf8' });
+  const started = await taskCli(h, 'start', '--item', 'first', ...SMALL, '--session', session);
+  fs.writeFileSync(started.out.request_file, '# What is asked\n\nChange the greeting.\n');
+  const r = (await taskCli(h, 'next', 'first', '--session', session)).out;
+  assert.deepEqual([r.action.type, r.note], ['dispatch', MODE_LINES.auto]);
+});
+
+// ---- the tests do not run again when nothing changed (0.2.5)
+
+// A trivial task whose review needed an answer and got one: Build round 2 is dispatched, the tests passed in round 1.
+async function answered() {
+  const t = await task(TRIVIAL);
+  await t.next();
+  await reviewed(t, WAITS);
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Every greeting.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  return t;
+}
+const NOTHING = () => rep({ evidence: SAFE }); // a Build round that writes its report and changes no file
+
+test('the test run keeps a fingerprint of what it tested, and a passing run keeps it for later rounds', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  build(t);
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal(typeof t.state().testing[APP], 'string');
+  assert.equal(t.state().tested, undefined, 'not kept before the engine has read the result');
+  assert.equal((await t.next()).action.stage, 'review');
+  assert.deepEqual(t.state().tested, { round: 1, repos: t.state().testing });
+});
+
+test('after an answer that changes nothing, Build goes straight to the review', async () => {
+  const t = await answered();
+  t.report('build', 'backend', NOTHING());
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.stage, t.state().round.test], ['dispatch', 'review', 1], JSON.stringify(r.action));
+  // "since the Test stage", not "since they passed": in a pod with no test command nothing ran in that stage.
+  assert.ok(r.show[0].lines.includes('The tests were not run again: no file changed since the Test stage of round 1.'), JSON.stringify(r.show[0].lines));
+  assert.ok(read(r.show[0].report).trimEnd().endsWith('Review.'));
+  assert.ok(read(stageFile(t.dir, 'review', 'reviewer', 2, 'brief.md')).includes(stageFile(t.dir, 'test', 'result', 1, 'json')));
+});
+
+test('a Build round that changes a file runs the tests again', async () => {
+  const t = await answered();
+  build(t);
+  const r = await t.next();
+  assert.equal(r.action.type, 'run');
+  assert.equal(r.show[0].lines.some((l) => l.startsWith('The tests were not run again')), false);
+});
+
+test('a file changed by hand after the tests passed runs them again', async () => {
+  const t = await answered();
+  writeFiles(t.h.app, { 'notes.txt': 'by hand\n' });
+  t.report('build', 'backend', NOTHING());
+  assert.equal((await t.next()).action.type, 'run');
+});
+
+test('a task with no kept fingerprint runs its tests', async () => {
+  const t = await answered();
+  const state = t.state();
+  delete state.tested; // as a task that started on 0.2.4
+  delete state.testing;
+  writeState(t.dir, state);
+  t.report('build', 'backend', NOTHING());
+  assert.equal((await t.next()).action.type, 'run');
+});
+
+test('tests that failed keep no fingerprint, so they are never skipped', async () => {
+  const t = await sentBackByTests();
+  assert.equal(typeof t.state().testing[APP], 'string');
+  assert.equal(t.state().tested, null);
+  t.report('build', 'backend', NOTHING());
+  assert.equal((await t.next()).action.question, 'Needs you: Build changed nothing and the tests still fail. What should happen?');
+});
+
+test('with two repos, a round that changes only one of them runs the tests again', async () => {
+  const t = await task(FULL);
+  await understood(t, order({ repos: [APP, WEB], agents: [agent('backend'), agent('frontend', WEB)] }));
+  assert.equal((await t.next()).action.stage, 'build');
+  writeFiles(t.h.web, { 'src/greeting.ts': 'hello, pod\n' });
+  t.report('build', 'frontend', NOTHING());
+  assert.equal((await reviewed(t, WAITS)).r.action.checkpoint, 'needs_you');
+  assert.deepEqual(Object.keys(t.state().tested.repos).sort(), [APP, WEB].sort(), 'both repos were tested and passed');
+  const note = t.file('change-1.md');
+  fs.writeFileSync(note, 'Every greeting.');
+  t.answer('needs_you', 'change', note);
+  assert.equal((await t.next()).action.stage, 'build');
+  t.report('build', 'backend', NOTHING()); // App stays as it was tested
+  writeFiles(t.h.web, { 'src/greeting.ts': 'hello, every pod\n' });
+  t.report('build', 'frontend', NOTHING());
+  assert.equal((await t.next()).action.type, 'run');
+});
+
+// The tests pass, a later round breaks them, the round after puts every file back as it passed: the kept
+// fingerprint of the pass must be gone, or the Review would be given the failing result as the last one.
+test('a pass, then a failure, then the files put back as they passed: the tests run again', async () => {
+  const failsWithFile = 'node -e "process.exit(require(\'fs\').existsSync(\'fail.txt\') ? 1 : 0)"';
+  const t = await task(TRIVIAL, { setup: (h) => store.patchLayer('example', 'base', 'Repos', [{ id: APP, test: failsWithFile }], h.env) });
+  await t.next();
+  await throughReview(t, 'Verdict: changes');
+  const passed = t.state().tested.repos[APP];
+  t.answer((await t.next()).action.checkpoint, 'continue');
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
+  writeFiles(t.h.app, { 'fail.txt': 'x\n' });
+  t.report('build', 'backend', NOTHING());
+  assert.deepEqual([(await failTests(t)).action.stage, t.state().round.build], ['build', 3]);
+  fs.rmSync(path.join(t.h.app, 'fail.txt'));
+  t.report('build', 'backend', NOTHING());
+  assert.equal(fingerprintRepo({ path: t.h.app }, t.state().repos[APP].base), passed, 'the files are as they passed');
+  assert.equal((await t.next()).action.type, 'run', 'but the last run failed');
+});
+
+// ---- two rules of 0.2.4 that had no test of their own (0.2.5)
+
+test('a review that needs an answer when the loop is also used up asks for the answer', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  const state = t.state();
+  state.returns = { ...state.returns, review: 2 };
+  writeState(t.dir, state);
+  const { r } = await reviewed(t, WAITS);
+  assert.equal(r.action.question, 'Needs you: the review needs your answer, 1 question. What should happen?');
+  assert.deepEqual(r.action.options.map((o) => o.label), TWO);
+});
+
+test('under Don\'t ask and when quiet a review that needs an answer parks the task', async () => {
+  const dont = await task(TRIVIAL, { mode: 'dontAsk' });
+  await dont.next();
+  const a = (await reviewed(dont, WAITS)).r;
+  assert.deepEqual([a.action.type, a.action.status, dont.state().round.build], ['end', 'blocked', 1]);
+  const quiet = await task(TRIVIAL);
+  await quiet.next();
+  await taskCli(quiet.h, 'quiet', quiet.id, 'on');
+  const b = (await reviewed(quiet, WAITS)).r;
+  assert.deepEqual([b.action.type, b.action.status, quiet.state().round.build], ['end', 'blocked', 1]);
 });

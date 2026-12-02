@@ -108,16 +108,16 @@ test('the stage report lists agents, report problems, questions, notes and what 
   const good = parseReport(report({ Questions: '- Which label text do you want?', Notes: '- Check the label by hand.' }));
   const long = parseReport(report() + '\nextra\n'.repeat(60));
   const text = joinStageReport({
-    id: '362525', stage: 'build', round: 2,
+    id: '424242', stage: 'build', round: 2,
     entries: [
-      { key: 'backend', agent: 'backend', model: 'sonnet', path: 'C:/w/362525/build/backend-r2.md', limit: 40, report: good },
-      { key: 'backend-2', agent: 'backend', model: 'sonnet', path: 'C:/w/362525/build/backend-2-r2.md', limit: 40, report: null },
-      { key: 'database', agent: 'database', model: 'opus', path: 'C:/w/362525/build/database-r2.md', limit: 80, report: long },
+      { key: 'backend', agent: 'backend', model: 'sonnet', path: 'C:/w/424242/build/backend-r2.md', limit: 40, report: good },
+      { key: 'backend-2', agent: 'backend', model: 'sonnet', path: 'C:/w/424242/build/backend-2-r2.md', limit: 40, report: null },
+      { key: 'database', agent: 'database', model: 'opus', path: 'C:/w/424242/build/database-r2.md', limit: 80, report: long },
     ],
     facts: ['App: 2 product files, 30 lines.'], questions: ['The Test stage is switched off.'], notes: [], next: 'Test.',
   });
   const lines = text.split('\n');
-  assert.equal(lines[0], '# Build report, task 362525');
+  assert.equal(lines[0], '# Build report, task 424242');
   assert.ok(text.includes('Round 2. Agents: backend (sonnet), backend-2 (sonnet), database (opus).'));
   assert.ok(text.includes('Tokens: not measured in this version.'));
   assert.ok(text.includes('- App: 2 product files, 30 lines.'));

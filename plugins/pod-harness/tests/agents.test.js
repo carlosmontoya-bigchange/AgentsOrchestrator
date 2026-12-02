@@ -86,11 +86,11 @@ test('every agent that gets the developer\'s decisions is told not to ask them a
   // The Orchestrator's plan can depend on the answer: it may ask again, and only then.
   assert.ok(agent('orchestrator').body.includes('If the brief lists what the developer decided, do not ask it again. A question the developer left open is not yours to decide: plan what can be built without it, and ask it again only when no plan is possible without it.'));
   // So can the Reviewer's verdict (0.2.4).
-  assert.ok(agent('reviewer').body.includes('If the brief lists what the developer decided, do not ask it again. A question the developer left open is not yours to decide: review what you can without it, and ask it again only when you cannot approve without an answer.'));
+  assert.ok(agent('reviewer').body.includes('If the brief lists what the developer decided, do not ask it again. A question the developer left open is not yours to decide: review what you can without it, and ask it again, in the same words, only when you cannot approve without an answer.'));
 });
 
 test('the Reviewer says when it needs an answer, and the Orchestrator never writes a choice as a risk', () => {
-  assert.ok(agent('reviewer').body.includes('When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`.'));
+  assert.ok(agent('reviewer').body.includes('When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`. With yes, write that question under Questions.'));
   assert.ok(agent('orchestrator').body.includes('A risk is what could go wrong, never a choice you made. If the job can be built in two ways that behave differently for a user, that is a question: write it under `questions` and say which way the work order takes.'));
 });
 
