@@ -146,7 +146,10 @@ function validateConfig(config, opts = {}) {
     if (!positiveInt(teams[key])) add(`teams.${key}`, 'teams', `${key} must be a whole number above zero.`);
   }
   for (const [agent, list] of Object.entries(isObject(config.skills) ? config.skills : {})) {
-    if (!AGENTS.includes(agent)) add(`skills.${agent}`, 'teams', `"${agent}" is not an agent. Agents: ${AGENTS.join(', ')}.`);
+    // Not an agent: the one skill the session offers for a work item before a task starts. Empty means none.
+    if (agent === 'intake') {
+      if (!stringList(list) || list.length > 1) add('skills.intake', 'teams', 'The intake skill must be a list with one skill name, for example ["team-tools:refine-item"].');
+    } else if (!AGENTS.includes(agent)) add(`skills.${agent}`, 'teams', `"${agent}" is not an agent. Agents: ${AGENTS.join(', ')}.`);
     else if (!stringList(list)) add(`skills.${agent}`, 'teams', `The skills for ${agent} must be a list of skill names.`);
   }
   const budget = config.budget || {};
