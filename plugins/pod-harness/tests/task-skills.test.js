@@ -30,7 +30,7 @@ test('every task.js command a skill names exists', () => {
     for (const m of text.matchAll(/cli\.js" ([a-z-]+)/g)) assert.ok(COMMANDS.includes(m[1]), `${name}: cli.js ${m[1]}`);
   }
   const used = [...skill('task').matchAll(/task\.js" ([a-z-]+)/g)].map((m) => m[1]);
-  for (const command of ['start', 'next', 'answer', 'quiet']) assert.ok(used.includes(command), `task never runs ${command}`);
+  for (const command of ['start', 'next', 'answer', 'quiet', 'intake']) assert.ok(used.includes(command), `task never runs ${command}`);
   assert.ok(skill('resume').includes('task.js" status'));
 });
 
@@ -64,6 +64,25 @@ test('task writes only the request, the item and change notes, and gives an agen
   assert.match(text, /only the `prompt`/);
   assert.match(text, /customer/); // an item's customer names and data stay out of item.md
   assert.match(text, /read-only/);
+});
+
+test('task offers the pod\'s skill for a work item before Start, and starts nothing when the developer refines first', () => {
+  const text = skill('task');
+  const step = text.slice(text.indexOf('5. ', text.indexOf('## 1. Intake')), text.indexOf('## 2. Start'));
+  assert.ok(step.length > 200, step);
+  assert.match(step, /If the request names a work item, run `node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/task\.js" intake --session \$\{CLAUDE_SESSION_ID\}`\. It writes nothing\./);
+  for (const fixed of ['Header `Item`', 'Refine item <id> first with <skill>?', '`Start the task`', 'The task starts with the item as it is.',
+    '`Refine the item first`', 'The task is not started. The pod\'s skill opens on this item.',
+    'Nothing of the task is started. When the item is right, `/pod-harness:task <id>` starts it.',
+    'Your pod has a skill for work items: `<skill>`. To use it first, stop here and run it on `<id>`.']) assert.ok(step.includes(fixed), fixed);
+  assert.ok(step.indexOf('`Start the task`') < step.indexOf('`Refine the item first`'));
+  assert.match(step, /with the Skill tool, with the item id as its argument/);
+  assert.match(step, /not installed/);
+  assert.match(step, /already ran on this item in this conversation/);
+  assert.match(step, /ask nothing for this task/);
+  assert.match(step, /In Plan mode this line is part of the plan you present\./);
+  assert.match(step, /start nothing and write no file/);
+  assert.ok(text.indexOf('task.js" intake') < text.indexOf('task.js" start'));
 });
 
 test('task starts in Plan mode only after plan approval', () => {

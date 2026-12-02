@@ -34,7 +34,7 @@ If words follow the task id, they are the developer's answer to a task that wait
 
 ## Plan mode
 
-If Claude's Plan mode is on, run nothing that writes: no `start`, no file. Do the Intake step, then present the restated request and the path you predict through Claude's own plan approval. Go on to Start only after the developer approves the plan.
+If Claude's Plan mode is on, run nothing that writes: no `start`, no file. Do the Intake step (its `intake` command writes nothing), then present the restated request and the path you predict through Claude's own plan approval. Go on to Start only after the developer approves the plan.
 
 If `next` later prints a `fix` that says Plan mode is on, tell the developer to leave Plan mode. The task goes on after that.
 
@@ -47,6 +47,13 @@ If `next` later prints a `fix` that says Plan mode is on, tell the developer to 
    - `small`: one repo and the place are known, but the change is not trivial.
    - `full`: anything else.
 4. The developer can overrule you. "Treat this as trivial" means `trivial` with `--force`. "Run the full path" means `full`.
+5. If the request names a work item, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/task.js" intake --session ${CLAUDE_SESSION_ID}`. It writes nothing. It prints `skill`, the pod's one skill for work items, and `ask`. With `skill` `null`, go on to Start. Otherwise:
+   - If this session does not list that skill, say in one line that the pod's skill `<skill>` is not installed here, and go on to Start.
+   - If that skill already ran on this item in this conversation, go on to Start.
+   - If `ask` is `true` and the developer has not said to ask nothing for this task, raise one question with the question dialog. Header `Item`. Question `Refine item <id> first with <skill>?`. Two options, in this order: `Start the task`, described "The task starts with the item as it is.", and `Refine the item first`, described "The task is not started. The pod's skill opens on this item."
+     - `Start the task`: go on to Start.
+     - `Refine the item first`: start nothing and write no file. Say once: "Nothing of the task is started. When the item is right, `/pod-harness:task <id>` starts it." Then load `<skill>` with the Skill tool, with the item id as its argument, and follow it. Do not go on to Start. The rule against tracker writes is the harness's own: the pod's skill works by its own rules.
+   - Otherwise say this line, then go on to Start: "Your pod has a skill for work items: `<skill>`. To use it first, stop here and run it on `<id>`." In Plan mode this line is part of the plan you present.
 
 ## 2. Start
 
