@@ -113,6 +113,7 @@ test('setup probes the agents in step 1, asks for skills in step 4, counts with 
   assert.match(setupStep(4), /Does your pod have a skill that prepares a work item before work starts, such as refining it\?/);
   assert.ok(setupStep(4).includes('set base Skills \'{"intake":["<plugin>:<skill>"]}\''));
   assert.match(setupStep(4), /only when the tracker is not `none`/);
+  assert.match(setupStep(4), /Every member then needs pod-harness 0\.2\.6 or later: the exported base says so, and an older plugin refuses to import it\./);
   assert.ok(skill('setup').includes('| `/pod-harness:setup teams` | the team limits, models and skills in step 4 |'));
   assert.match(setupStep(8), /cli\.js" trivial-count/);
   assert.match(setupStep(8), /ignore case/);
@@ -196,7 +197,7 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
   assert.match(text, /This is version 0\.2\.6/);
-  assert.match(text, /\*\*Your pod's skill for work items\.\*\*[^\n]*`"intake": \["<plugin>:<skill>"\]`[^\n]*Manual and Accept edits[^\n]*one line[^\n]*writes nothing to the tracker/);
+  assert.match(text, /\*\*Your pod's skill for work items\.\*\*[^\n]*`"intake": \["<plugin>:<skill>"\]`[^\n]*Manual and Accept edits[^\n]*one line[^\n]*writes nothing to the tracker[^\n]*A base that names it needs pod-harness 0\.2\.6 or later on every member's machine\./);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
   assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
   assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);

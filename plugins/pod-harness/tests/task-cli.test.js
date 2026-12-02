@@ -285,6 +285,9 @@ test('intake asks when the mode is not known: no note, another session, or a bro
 test('intake names no skill without a tracker, without the key, or with a key that is not one name', async () => {
   const none = { skill: null, ask: false, mode: null };
   assert.deepEqual(await intake(itemPod('none')), none, 'no tracker');
+  const missing = itemPod();
+  store.patchLayer('example', 'base', 'Pod', { tracker: null }, missing.env);
+  assert.deepEqual(await intake(missing), none, 'a pod with no tracker setting at all');
   assert.deepEqual(await intake(itemPod('azure-devops', null)), none, 'no key');
   assert.deepEqual(await intake(itemPod('azure-devops', [])), none, 'an empty list');
   assert.deepEqual(await intake(itemPod('azure-devops', [ITEM_SKILL, 'team-tools:new-item'])), none, 'two names');

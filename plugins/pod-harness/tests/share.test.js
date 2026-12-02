@@ -121,3 +121,32 @@ test('export refuses to overwrite a file unless forced', () => {
   exportBase('example', out, { env: h.env, force: true });
   assert.equal(fs.readFileSync(out, 'utf8'), fixture('base-example.md'));
 });
+
+// ---- a base that names an intake skill (0.2.6)
+
+// An older plugin refuses the key at every start, with a fix that cannot help a member. The exported file says
+// which version it needs instead, so the older plugin refuses it at import and says to update.
+test('a base that names an intake skill is exported as needing 0.2.6, and an older plugin refuses to import it', () => {
+  const h = tempHome();
+  importBase(baseFile(), opts(h));
+  patchLayer('example', 'base', 'Skills', { intake: ['team-tools:refine-item'] }, h.env);
+  const out = path.join(tempDir(), 'b.md');
+  exportBase('example', out, { env: h.env });
+  assert.match(fs.readFileSync(out, 'utf8'), /^min_plugin: 0\.2\.6$/m);
+  assert.throws(() => importBase(out, { env: tempHome().env, pluginVersion: '0.2.5' }), (e) => e.code === 'too-new'
+    && e.message === 'This file needs pod-harness 0.2.6 or later. You have 0.2.5. Update the plugin, then run /pod-harness:setup again.');
+  assert.deepEqual(importBase(out, { env: tempHome().env, pluginVersion: '0.2.6' }).problems, []);
+});
+
+test('a base with an empty intake list keeps its version, and a higher version is never lowered', () => {
+  const h = tempHome();
+  importBase(baseFile(), opts(h));
+  patchLayer('example', 'base', 'Skills', { intake: [] }, h.env);
+  const out = path.join(tempDir(), 'b.md');
+  exportBase('example', out, { env: h.env });
+  assert.match(fs.readFileSync(out, 'utf8'), /^min_plugin: 0\.1\.0$/m);
+  writeLayerText('example', 'base', readLayer('example', 'base', h.env).text.replace('min_plugin: 0.1.0', 'min_plugin: 9.0.0'), h.env);
+  patchLayer('example', 'base', 'Skills', { intake: ['team-tools:refine-item'] }, h.env);
+  exportBase('example', out, { env: h.env, force: true });
+  assert.match(fs.readFileSync(out, 'utf8'), /^min_plugin: 9\.0\.0$/m);
+});

@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ConfigError, parseConfigFile } = require('./configfile.js');
 const { podDir, readLayer, writeLayerText, initPod } = require('./store.js');
-const { validateBase, checkReadable } = require('./validate.js');
+const { validateBase, checkReadable, compareVersions } = require('./validate.js');
+
+const INTAKE_MIN = '0.2.6'; // the first version that knows Skills.intake
 
 // Takes a pod lead's base file. Writes nothing unless the whole file is usable.
 function importBase(filePath, opts) {
@@ -40,7 +42,11 @@ function exportBase(pod, outPath, opts = {}) {
   }
   if (fs.existsSync(out) && !opts.force) throw new ConfigError('exists', `${out} already exists. Nothing was written.`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, base.text);
+  // A plugin older than 0.2.6 refuses an intake skill at every start: the file says it needs 0.2.6, so an older
+  // plugin refuses it at import and says to update. A higher version is never lowered.
+  const intake = (base.sections.Skills || {}).intake;
+  const needsIntake = Array.isArray(intake) && intake.length > 0 && compareVersions(base.meta.min_plugin, INTAKE_MIN) < 0;
+  fs.writeFileSync(out, needsIntake ? base.text.replace(/^min_plugin: .*$/m, `min_plugin: ${INTAKE_MIN}`) : base.text);
   return { path: out };
 }
 

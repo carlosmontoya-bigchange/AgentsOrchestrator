@@ -103,7 +103,7 @@ Author mode, one question each:
 - Which stages run. Proposed: all of Design, Plan, Test, Review and Deliver. Switch one off only if another team does that part.
 - Team limits. Proposed: the defaults from `show` (`teams.max_agents_per_stage`, `teams.max_same_kind`). Change `teams.models` only if the developer asks.
 - "Which skills should each agent use?" Show the skills this session lists. Proposed: none. An agent's brief then names its skills. Store them per agent: `set base Skills '{"backend":["<skill>"]}'`.
-- "Does your pod have a skill that prepares a work item before work starts, such as refining it?" Ask only when the tracker is not `none`. Show the skills this session lists. Proposed: none. A task on a work item then offers that skill before it starts. Store the one skill under the key `intake`: `set base Skills '{"intake":["<plugin>:<skill>"]}'`. `set` keeps the agents' lists already there.
+- "Does your pod have a skill that prepares a work item before work starts, such as refining it?" Ask only when the tracker is not `none`. Show the skills this session lists. Proposed: none. A task on a work item then offers that skill before it starts. Store the one skill under the key `intake`: `set base Skills '{"intake":["<plugin>:<skill>"]}'`. `set` keeps the agents' lists already there. Every member then needs pod-harness 0.2.6 or later: the exported base says so, and an older plugin refuses to import it.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.js" set base Pod '{"name":"<pod>","tracker":{"type":"azure-devops","area_path":"<path>"},"help":{"git":"<link>","tracker":"<link>"}}'
