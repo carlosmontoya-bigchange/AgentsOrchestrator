@@ -13,8 +13,10 @@ const { runTests, isRunning } = require('./lib/testrun.js');
 const { fingerprintRepo } = require('./lib/gitwork.js');
 const engine = require('./lib/engine.js');
 
-const TASK_COMMANDS = ['start', 'status', 'quiet', 'test', 'next', 'answer'];
+const TASK_COMMANDS = ['start', 'status', 'quiet', 'test', 'next', 'answer', 'intake'];
 const PREDICTIONS = ['trivial', 'small', 'full'];
+// Modes in which the offer of the pod's item skill is one line, not a question.
+const OFFER_AS_LINE = ['auto', 'plan', 'bypassPermissions', 'dontAsk'];
 const pluginRoot = path.join(__dirname, '..');
 
 const bad = (message) => new ConfigError('bad-argument', message);
@@ -98,6 +100,21 @@ const handlers = {
   },
 
   status: (args, c) => ({ tasks: tasks.listTasks(c.load()) }),
+
+  // Before a task on a work item starts: the pod's one skill for items, and whether to offer it as a question.
+  // It reads the mode the hook noted at this session's last prompt. It writes nothing.
+  intake: (args, c) => {
+    const f = parseFlags(args, { session: 'one' });
+    if (f.rest.length) throw bad(`"${f.rest.join(' ')}" does not belong to an option. This command takes only --session.`);
+    const config = c.load();
+    const tracker = ((config.pod || {}).tracker || {}).type;
+    const named = (config.skills || {}).intake;
+    const skill = tracker && tracker !== 'none' && Array.isArray(named) && named.length === 1 && typeof named[0] === 'string' ? named[0] : null;
+    const session = f.session || c.env.CLAUDE_CODE_SESSION_ID;
+    const last = tasks.readLastMode(c.env);
+    const mode = last && last.session === session ? last.value : null;
+    return { skill, ask: skill !== null && !OFFER_AS_LINE.includes(mode), mode };
+  },
 
   // Runs the build and test commands of the repos Build changed. The skill starts it in the background.
   test: async ([id], c) => {

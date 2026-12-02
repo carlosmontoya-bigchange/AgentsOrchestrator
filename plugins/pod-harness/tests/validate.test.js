@@ -154,6 +154,15 @@ test('compareVersions orders 0.9.0 before 0.10.0', () => {
   assert.equal(compareVersions('0.1.0', '0.1.0'), 0);
 });
 
+test('the intake skill is one skill name, and an empty list means none', () => {
+  const v = (skills) => brief(validateConfig(good({ Skills: skills }), { platform: 'win32', exists }));
+  assert.deepEqual(v({ intake: ['team-tools:refine-item'], backend: ['csharp-testing'] }), []);
+  assert.deepEqual(v({ intake: [] }), []);
+  assert.deepEqual(v({ intake: ['team-tools:refine-item', 'team-tools:new-item'] }), [['skills.intake', 'error', 'teams']]);
+  assert.deepEqual(v({ intake: 'team-tools:refine-item' }), [['skills.intake', 'error', 'teams']]);
+  assert.deepEqual(v({ intake: [7] }), [['skills.intake', 'error', 'teams']]);
+});
+
 test('skills must name known agents and list skill names', () => {
   assert.deepEqual(validateConfig(good({ Skills: { backend: ['csharp-testing'] } }), { platform: 'win32', exists }), []);
   assert.deepEqual(brief(validateConfig(good({ Skills: { nobody: [] } }), { platform: 'win32', exists })), [['skills.nobody', 'error', 'teams']]);

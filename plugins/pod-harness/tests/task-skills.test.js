@@ -30,7 +30,7 @@ test('every task.js command a skill names exists', () => {
     for (const m of text.matchAll(/cli\.js" ([a-z-]+)/g)) assert.ok(COMMANDS.includes(m[1]), `${name}: cli.js ${m[1]}`);
   }
   const used = [...skill('task').matchAll(/task\.js" ([a-z-]+)/g)].map((m) => m[1]);
-  for (const command of ['start', 'next', 'answer', 'quiet']) assert.ok(used.includes(command), `task never runs ${command}`);
+  for (const command of ['start', 'next', 'answer', 'quiet', 'intake']) assert.ok(used.includes(command), `task never runs ${command}`);
   assert.ok(skill('resume').includes('task.js" status'));
 });
 
@@ -66,6 +66,25 @@ test('task writes only the request, the item and change notes, and gives an agen
   assert.match(text, /read-only/);
 });
 
+test('task offers the pod\'s skill for a work item before Start, and starts nothing when the developer refines first', () => {
+  const text = skill('task');
+  const step = text.slice(text.indexOf('5. ', text.indexOf('## 1. Intake')), text.indexOf('## 2. Start'));
+  assert.ok(step.length > 200, step);
+  assert.match(step, /If the request names a work item, run `node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/task\.js" intake --session \$\{CLAUDE_SESSION_ID\}`\. It writes nothing\./);
+  for (const fixed of ['Header `Item`', 'Refine item <id> first with <skill>?', '`Start the task`', 'The task starts with the item as it is.',
+    '`Refine the item first`', 'The task is not started. The pod\'s skill opens on this item.',
+    'Nothing of the task is started. When the item is right, `/pod-harness:task <id>` starts it.',
+    'Your pod has a skill for work items: `<skill>`. To use it first, stop here and run it on `<id>`.']) assert.ok(step.includes(fixed), fixed);
+  assert.ok(step.indexOf('`Start the task`') < step.indexOf('`Refine the item first`'));
+  assert.match(step, /with the Skill tool, with the item id as its argument/);
+  assert.match(step, /not installed/);
+  assert.match(step, /already ran on this item in this conversation/);
+  assert.match(step, /ask nothing for this task/);
+  assert.match(step, /In Plan mode this line is part of the plan you present\./);
+  assert.match(step, /start nothing and write no file/);
+  assert.ok(text.indexOf('task.js" intake') < text.indexOf('task.js" start'));
+});
+
 test('task starts in Plan mode only after plan approval', () => {
   const text = skill('task');
   const plan = text.slice(text.indexOf('## Plan mode'), text.indexOf('## ', text.indexOf('## Plan mode') + 5));
@@ -91,6 +110,11 @@ test('setup probes the agents in step 1, asks for skills in step 4, counts with 
   assert.match(setupStep(1), /costs a few small agent runs/);
   assert.match(setupStep(4), /Which skills should each agent use\?/);
   assert.match(setupStep(4), /set base Skills '\{"backend":\["<skill>"\]\}'/);
+  assert.match(setupStep(4), /Does your pod have a skill that prepares a work item before work starts, such as refining it\?/);
+  assert.ok(setupStep(4).includes('set base Skills \'{"intake":["<plugin>:<skill>"]}\''));
+  assert.match(setupStep(4), /only when the tracker is not `none`/);
+  assert.match(setupStep(4), /Every member then needs pod-harness 0\.2\.6 or later: the exported base says so, and an older plugin refuses to import it\./);
+  assert.ok(skill('setup').includes('| `/pod-harness:setup teams` | the team limits, models and skills in step 4 |'));
   assert.match(setupStep(8), /cli\.js" trivial-count/);
   assert.match(setupStep(8), /ignore case/);
   assert.equal(setupStep(8).includes('Glob tool'), false);
@@ -135,9 +159,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.5 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.6 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.5');
+  assert.equal(plugin.version, '0.2.6');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -172,7 +196,8 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.5/);
+  assert.match(text, /This is version 0\.2\.6/);
+  assert.match(text, /\*\*Your pod's skill for work items\.\*\*[^\n]*`"intake": \["<plugin>:<skill>"\]`[^\n]*Manual and Accept edits[^\n]*one line[^\n]*writes nothing to the tracker[^\n]*A base that names it needs pod-harness 0\.2\.6 or later on every member's machine\./);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
   assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
   assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);
