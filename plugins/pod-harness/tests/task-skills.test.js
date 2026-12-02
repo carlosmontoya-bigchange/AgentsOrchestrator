@@ -110,6 +110,10 @@ test('setup probes the agents in step 1, asks for skills in step 4, counts with 
   assert.match(setupStep(1), /costs a few small agent runs/);
   assert.match(setupStep(4), /Which skills should each agent use\?/);
   assert.match(setupStep(4), /set base Skills '\{"backend":\["<skill>"\]\}'/);
+  assert.match(setupStep(4), /Does your pod have a skill that prepares a work item before work starts, such as refining it\?/);
+  assert.ok(setupStep(4).includes('set base Skills \'{"intake":["<plugin>:<skill>"]}\''));
+  assert.match(setupStep(4), /only when the tracker is not `none`/);
+  assert.ok(skill('setup').includes('| `/pod-harness:setup teams` | the team limits, models and skills in step 4 |'));
   assert.match(setupStep(8), /cli\.js" trivial-count/);
   assert.match(setupStep(8), /ignore case/);
   assert.equal(setupStep(8).includes('Glob tool'), false);
@@ -154,9 +158,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.5 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.6 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.5');
+  assert.equal(plugin.version, '0.2.6');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -191,7 +195,8 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.5/);
+  assert.match(text, /This is version 0\.2\.6/);
+  assert.match(text, /\*\*Your pod's skill for work items\.\*\*[^\n]*`"intake": \["<plugin>:<skill>"\]`[^\n]*Manual and Accept edits[^\n]*one line[^\n]*writes nothing to the tracker/);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
   assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
   assert.match(text, /Manual and Accept edits: every checkpoint your pod uses is asked\./);

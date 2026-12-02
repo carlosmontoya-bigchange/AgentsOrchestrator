@@ -2,7 +2,7 @@
 
 A Claude Code plugin that gives a pod one way of working with Claude Code. A guided set-up collects the pod's repos, build and test commands, policies and stage checkpoints, and stores them on your machine. A pod lead can export that set-up as one file for the team. `/pod-harness:task` then runs a task through the pod's stages with that set-up.
 
-This is version 0.2.5: the set-up, and a task from intake to review. Design, planning and delivery come in later versions.
+This is version 0.2.6: the set-up, and a task from intake to review. Design, planning and delivery come in later versions.
 
 ## Install
 
@@ -45,13 +45,14 @@ Four more checkpoints always exist: a task that grew, a stage that used its budg
 
 | Stage | What happens |
 | --- | --- |
-| Intake | The session restates the request and predicts its path: trivial, small or full. |
+| Intake | The session restates the request and predicts its path: trivial, small or full. For a work item it offers your pod's own skill for items, if the pod names one. |
 | Understand | The Orchestrator sizes the task (S, M or L) and writes the work order: which specialist builds what, in which repo. The Explorer finds the code first, so nobody searches twice. |
 | Build | One specialist per repo and kind (backend, frontend, database) makes the change with its automated tests, on a task branch. |
 | Test | A script runs the build and test commands of the repos that changed. The Tester is called only when something fails, or when the work order lists a check no script can run. |
 | Review | The Reviewer reads the diff against the pod's policies, the work item and the test evidence, and lists what a person must test by hand. |
 | Close | The session says where the work is and what is left open. |
 
+- **Your pod's skill for work items.** A pod can name one skill that prepares a work item before work starts, such as one that refines it in the team's format: `"intake": ["<plugin>:<skill>"]` under `Skills`. When a request names a work item, the task offers it before anything starts: in Manual and Accept edits as a question (Start the task, or Refine the item first), in the other modes as one line that names it. The harness writes nothing to the tracker; the pod's skill, once you choose it, works by its own rules.
 - **The fast path.** A trivial change skips Understand: one specialist, the tests, and the Reviewer on a cheaper model. After Build a script measures the change. More than the pod's limits (by default 3 product files, 50 product lines, 150 test lines), a "never trivial" path or a sensitive change moves the task to the full path, and you are told why.
 - **The branch.** Build works in the repo's own folder on a branch named by the pod (`task/{id}` by default), cut from the fetched trunk. It will not start on uncommitted changes that sit on another branch. In this version the work stays uncommitted on that branch: you commit, push and open the pull request yourself.
 - **The task folder.** Everything is in `<work folder>/<task id>/`: the request, `state.json`, the work order, one brief and one report per agent, a `stage-report.md` per stage, the test result, `approvals.log` and `task.md`, the running summary. You can clear the session between stages: `/pod-harness:resume` continues from these files.
