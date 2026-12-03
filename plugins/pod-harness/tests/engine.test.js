@@ -1970,3 +1970,42 @@ test('what was not run is still shown when the Test stage is skipped', async () 
   t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
   assert.ok((await t.next()).action.summary.includes(`- ${NOT_RUN}\n`));
 });
+
+// ---- a blocked task says which answers it takes (0.2.8)
+
+const BYPASS = { mode: 'bypassPermissions' };
+
+test('a task that waits says which answers it takes', async () => {
+  const t = await sentBackByTests(BYPASS);
+  t.report('build', 'backend', NOTHING());
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.status], ['end', 'blocked']);
+  assert.deepEqual(r.action.choices, [
+    { choice: 'continue', label: 'Continue', description: 'Review starts, with the failing tests on record.' },
+    { choice: 'change', label: 'Continue with a change', description: 'Build runs again with your answer.' },
+  ]);
+  assert.ok(r.action.lines.includes('Continue: Review starts, with the failing tests on record.'), JSON.stringify(r.action.lines));
+  assert.ok(r.action.lines.includes('A change: Build runs again with your answer.'));
+  assert.equal(r.action.lines.some((l) => l.includes('Stop here')), false);
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.stage, 'review');
+});
+
+test('a waiting question with no Continue lists only the change', async () => {
+  const t = await task(TRIVIAL, BYPASS);
+  await t.next();
+  const { r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.type, r.action.status, r.action.choices.map((x) => x.choice)], ['end', 'blocked', ['change']]);
+  assert.equal(r.action.lines.some((l) => l.startsWith('Continue:')), false);
+  assert.ok(r.action.lines.some((l) => l.startsWith('A change: ')));
+  assert.throws(() => t.answer('needs_you', 'continue'), (e) => e.code === 'bad-choice');
+});
+
+test('a task blocked with no question lists no answers', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  writeState(t.dir, { ...t.state(), status: 'blocked', blocked: 'An older reason.', asking: null });
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.status, 'choices' in r.action], ['end', 'blocked', false]);
+  assert.equal(r.action.lines.some((l) => l.startsWith('Continue:') || l.startsWith('A change:')), false);
+});

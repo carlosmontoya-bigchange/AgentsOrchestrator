@@ -102,7 +102,9 @@ function endLines(c) {
   if (state.status === 'blocked') {
     // What the task waits for is said here: the developer answers without opening a file.
     const asking = state.asking || {};
-    const waits = [...(asking.questions || []).slice(0, 5).map((q) => `It needs your answer: ${q}`), ...(asking.file ? [`The question: ${asking.file}`] : [])];
+    const waits = [...(asking.questions || []).slice(0, 5).map((q) => `It needs your answer: ${q}`), ...(asking.file ? [`The question: ${asking.file}`] : []),
+      // Which answers it takes, so the developer's words can pick one where no question may be asked.
+      ...offered(state.asking).map((x) => `${x.choice === 'continue' ? 'Continue' : 'A change'}: ${x.description}`)];
     return [`Task ${state.id} is blocked: ${state.blocked}`, `It stopped in ${title(state.stage)}.`, ...waits, ...repos, ...reports,
       `To go on, say what should happen: /pod-harness:resume ${state.id}.`, NOT_DONE];
   }
@@ -117,7 +119,17 @@ function endLines(c) {
   return [...lines, NOT_DONE];
 }
 
-const ended = (c) => ({ action: { type: 'end', status: c.state.status, lines: endLines(c) }, say: `Task ${c.state.id} is ${c.state.status}.` });
+// The answers a waiting task takes, each with what it does, in the order the question offers them. "Stop here"
+// is not one: the task is already stopped. A task with no kept question takes none.
+function offered(asking) {
+  if (!asking || !asking.ask || !Array.isArray(asking.ask.options)) return [];
+  return (asking.choices || CHOICES).map((choice, i) => ({ choice, ...asking.ask.options[i] })).filter((x) => x.choice !== 'stop' && x.label);
+}
+
+const ended = (c) => {
+  const choices = c.state.status === 'blocked' ? offered(c.state.asking) : [];
+  return { action: { type: 'end', status: c.state.status, lines: endLines(c), ...(choices.length ? { choices } : {}) }, say: `Task ${c.state.id} is ${c.state.status}.` };
+};
 const fix = (problems) => ({ action: { type: 'fix', problems }, say: 'Something needs fixing before the task can go on.' });
 
 const askAction = (asking) => ({ type: 'ask', checkpoint: asking.checkpoint, ...asking.ask, file: asking.file });
