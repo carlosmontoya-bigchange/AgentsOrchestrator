@@ -277,9 +277,21 @@ test('intake asks when the mode is not known: no note, another session, or a bro
   assert.deepEqual(await intake(h), unknown, 'no note');
   writeLastMode(h.env, { session: 'sess-2', value: 'auto', at: PROMPTED });
   assert.deepEqual(await intake(h), unknown, 'the note of another session');
-  fs.writeFileSync(path.join(h.dir, 'last-mode.json'), '{ broken');
+  fs.mkdirSync(path.join(h.dir, 'modes'), { recursive: true });
+  fs.writeFileSync(path.join(h.dir, 'modes', 'sess-1.json'), '{ broken');
   const r = await taskCli(h, 'intake', '--session', 'sess-1');
   assert.deepEqual([r.code, r.out], [0, unknown], 'a broken note');
+});
+
+// ---- one mode note per session (0.2.7)
+
+test('intake and start keep the session\'s mode after a prompt in another session', async () => {
+  const h = itemPod();
+  writeLastMode(h.env, { session: 'sess-1', value: 'auto', at: PROMPTED });
+  writeLastMode(h.env, { session: 'sess-2', value: 'bypassPermissions', at: PROMPTED });
+  assert.deepEqual(await intake(h), { skill: ITEM_SKILL, ask: false, mode: 'auto' });
+  const { out } = await taskCli(h, 'start', '--item', '7', '--predict', 'small', '--repo', 'app', '--session', 'sess-1');
+  assert.equal(readMode(out.dir).value, 'auto');
 });
 
 test('intake names no skill without a tracker, without the key, or with a key that is not one name', async () => {
