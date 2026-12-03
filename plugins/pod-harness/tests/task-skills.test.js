@@ -174,9 +174,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.7 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.8 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.7');
+  assert.equal(plugin.version, '0.2.8');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -211,7 +211,9 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.7/);
+  assert.match(text, /This is version 0\.2\.8/);
+  assert.match(text, /\*\*Loops\.\*\*[^\n]*A check the Tester cannot run here is not a failure: it is listed as "Not run here" and shown at the review\./);
+  assert.match(text, /\*\*Needs you\.\*\*[^\n]*Its closing lines list the answers it takes, and your words can pick one\./);
   assert.match(text, /\*\*Your pod's skill for work items\.\*\*[^\n]*`"intake": \["<plugin>:<skill>"\]`[^\n]*Manual and Accept edits[^\n]*one line[^\n]*writes nothing to the tracker[^\n]*A base that names it needs pod-harness 0\.2\.6 or later on every member's machine\./);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
   assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);
