@@ -85,6 +85,21 @@ test('task offers the pod\'s skill for a work item before Start, and starts noth
   assert.ok(text.indexOf('task.js" intake') < text.indexOf('task.js" start'));
 });
 
+test('a blocked task takes the choice the developer\'s words ask for, or a change', () => {
+  const text = skill('task');
+  const blocked = text.slice(text.indexOf('### A blocked task'), text.indexOf('### Asking nothing'));
+  assert.ok(blocked.length > 200);
+  assert.ok(blocked.includes('`choices`'));
+  assert.match(blocked, /plainly ask for what a listed choice does/);
+  assert.ok(blocked.includes('answer <id> needs_you <choice>'));
+  assert.match(blocked, /Never send a choice that is not listed\./);
+  assert.match(blocked, /Otherwise their words are a change/);
+  assert.ok(blocked.includes('answer <id> needs_you change "@<full path of the note>"'));
+  const continuing = text.slice(text.indexOf('## Continuing a task'), text.indexOf('## Plan mode'));
+  assert.match(continuing, /answer with them as "A blocked task" says/);
+  assert.match(skill('resume'), /picks one of the answers the task lists, or restarts the stage that stopped/);
+});
+
 test('task starts in Plan mode only after plan approval', () => {
   const text = skill('task');
   const plan = text.slice(text.indexOf('## Plan mode'), text.indexOf('## ', text.indexOf('## Plan mode') + 5));
