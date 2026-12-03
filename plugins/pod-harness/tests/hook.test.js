@@ -30,9 +30,9 @@ const files = (dir) => fs.readdirSync(dir).sort();
 test('a session with no task: exit 0, no output, and only the last mode of the session is noted', () => {
   const h = tempHome();
   assert.deepEqual(hook(h, event('UserPromptSubmit', { prompt: 'hello' })), QUIET);
-  assert.deepEqual(files(h.dir), ['last-mode.json']);
+  assert.deepEqual(files(h.dir), ['modes']);
   assert.deepEqual(hook(h, event('SessionStart', { source: 'compact' })), QUIET);
-  assert.deepEqual(files(h.dir), ['last-mode.json']);
+  assert.deepEqual(files(h.dir), ['modes']);
 });
 
 test('stdin that is not JSON: exit 0, no output', () => {
@@ -140,12 +140,12 @@ test('a hook that cannot load its own code still exits 0 and prints nothing', ()
 test('a prompt notes the session\'s mode in the harness home, with or without a task', () => {
   const h = tempHome();
   assert.deepEqual(hook(h, event('UserPromptSubmit', { permission_mode: 'auto' })), QUIET);
-  const last = readLastMode(h.env);
+  const last = readLastMode(h.env, 'sess-1');
   assert.deepEqual([last.session, last.value], ['sess-1', 'auto']);
   assert.ok(Math.abs(Date.now() - new Date(last.at)) < 60000);
   const r = running();
   hook(r.h, event('UserPromptSubmit', { permission_mode: 'default' }));
-  assert.deepEqual([readLastMode(r.h.env).value, readMode(r.dir).value], ['default', 'default']);
+  assert.deepEqual([readLastMode(r.h.env, 'sess-1').value, readMode(r.dir).value], ['default', 'default']);
 });
 
 test('only a prompt notes the last mode', () => {
@@ -159,9 +159,16 @@ test('only a prompt notes the last mode', () => {
 
 test('a last mode that cannot be written does not stop the record of the task', () => {
   const { h, dir } = running();
-  fs.mkdirSync(path.join(h.dir, 'last-mode.json')); // a folder in the file's place: the write fails
+  fs.mkdirSync(path.join(h.dir, 'modes', 'sess-1.json'), { recursive: true }); // a folder in the note's place: the write fails
   assert.deepEqual(hook(h, event('UserPromptSubmit', { permission_mode: 'auto' })), QUIET);
   assert.equal((readMode(dir) || {}).value, 'auto');
+});
+
+test('a prompt in another session does not replace this session\'s note', () => {
+  const h = tempHome();
+  hook(h, event('UserPromptSubmit', { permission_mode: 'auto' }));
+  hook(h, event('UserPromptSubmit', { session_id: 'sess-2', permission_mode: 'bypassPermissions' }));
+  assert.deepEqual([readLastMode(h.env, 'sess-1').value, readLastMode(h.env, 'sess-2').value], ['auto', 'bypassPermissions']);
 });
 
 test('the hook creates no harness home', () => {

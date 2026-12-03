@@ -94,8 +94,8 @@ const handlers = {
     // The mode the hook noted at this session's last prompt, so the first step can say it and decide by it.
     // Plan mode is not taken: the skill starts a task only after the plan was approved, and that approval is
     // no prompt, so the note is out of date.
-    const last = tasks.readLastMode(c.env);
-    if (last && last.session === session && last.value !== 'plan') tasks.writeMode(dir, { value: last.value, at: last.at, event: 'UserPromptSubmit', session });
+    const last = tasks.readLastMode(c.env, session);
+    if (last && last.value !== 'plan') tasks.writeMode(dir, { value: last.value, at: last.at, event: 'UserPromptSubmit', session });
     return { id, dir, request_file: path.join(dir, 'request.md'), item_file: path.join(dir, 'item.md'), predicted, ...(reason ? { reason } : {}) };
   },
 
@@ -111,8 +111,8 @@ const handlers = {
     const named = (config.skills || {}).intake;
     const skill = tracker && tracker !== 'none' && Array.isArray(named) && named.length === 1 && typeof named[0] === 'string' ? named[0] : null;
     const session = f.session || c.env.CLAUDE_CODE_SESSION_ID;
-    const last = tasks.readLastMode(c.env);
-    const mode = last && last.session === session ? last.value : null;
+    const last = tasks.readLastMode(c.env, session);
+    const mode = last ? last.value : null;
     return { skill, ask: skill !== null && !OFFER_AS_LINE.includes(mode), mode };
   },
 

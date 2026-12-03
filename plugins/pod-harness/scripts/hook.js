@@ -2,8 +2,8 @@
 'use strict';
 // The plugin's only hook. It records the permission mode Claude reports, so a checkpoint knows how much to ask,
 // and after a compaction it reminds the session which task it was on. It never blocks, never fails and prints
-// nothing else. In a session with no pod-harness task it only notes the session's mode, in one small file of the
-// harness home, so that a task started later knows the mode at its first step.
+// nothing else. In a session with no pod-harness task it only notes the session's mode, in a small file for that
+// session in the harness home, so that a task started later knows the mode at its first step.
 const RECORDS_MODE = ['UserPromptSubmit', 'PreToolUse', 'SubagentStop'];
 
 function handle(input, env) {

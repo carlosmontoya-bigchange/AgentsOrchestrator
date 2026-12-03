@@ -121,21 +121,34 @@ function sessionTask(env, sessionId) {
   }
 }
 
-// The mode of the session that sent the last prompt, kept for a task that starts after it: its first step can
-// then read the mode. Nothing is written on a machine with no harness home.
-// shortcut: one file, the last writer wins, so a prompt in another session between a prompt and its "start"
-// loses the record and the task reads its mode one step later; one file per session if that is seen to matter.
-const lastModeFile = (env) => path.join(homeDir(env), 'last-mode.json');
+// The mode of each session's last prompt, one small file per session so that no session's prompt replaces
+// another's: a task started after the prompt then knows its mode at its first step. Nothing is written on a
+// machine with no harness home. A note unchanged for seven days is removed when another is written; a session
+// in use writes its note again at every prompt.
+const modesDir = (env) => path.join(homeDir(env), 'modes');
+const modeFile = (env, session) => (typeof session === 'string' && SESSION_ID.test(session) ? path.join(modesDir(env), `${session}.json`) : null);
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 function writeLastMode(env, { session, value, at }) {
-  if (typeof session !== 'string' || !SESSION_ID.test(session) || !fs.existsSync(homeDir(env))) return;
-  writeFileAtomic(lastModeFile(env), JSON.stringify({ session, value, at }) + '\n');
+  const file = modeFile(env, session);
+  if (!file || !fs.existsSync(homeDir(env))) return;
+  fs.mkdirSync(modesDir(env), { recursive: true });
+  writeFileAtomic(file, JSON.stringify({ value, at }) + '\n');
+  for (const name of fs.readdirSync(modesDir(env)).filter((n) => n.endsWith('.json'))) {
+    try {
+      const old = path.join(modesDir(env), name);
+      const stat = fs.statSync(old);
+      if (stat.isFile() && Date.now() - stat.mtimeMs > KEEP_MS) fs.rmSync(old, { force: true });
+    } catch { /* gone already, or not ours to remove: the next prompt tries again */ }
+  }
 }
 
-function readLastMode(env) {
+function readLastMode(env, session) {
+  const file = modeFile(env, session);
+  if (!file) return null;
   try {
-    const last = JSON.parse(fs.readFileSync(lastModeFile(env), 'utf8'));
-    return last && typeof last.session === 'string' && typeof last.value === 'string' ? last : null;
+    const note = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return note && typeof note.value === 'string' ? { session, value: note.value, at: note.at } : null;
   } catch {
     return null;
   }

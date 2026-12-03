@@ -141,23 +141,53 @@ test('the last mode of a session is kept in the harness home', () => {
   const h = tempHome();
   const record = { session: 'sess-1', value: 'auto', at: now.toISOString() };
   store.writeLastMode(h.env, record);
-  assert.deepEqual(store.readLastMode(h.env), record);
-  assert.deepEqual(fs.readdirSync(h.dir), ['last-mode.json']);
+  assert.deepEqual(store.readLastMode(h.env, 'sess-1'), record);
+  assert.deepEqual(fs.readdirSync(h.dir), ['modes']);
 });
 
 test('no harness home, no last mode', () => {
   const env = { POD_HARNESS_HOME: path.join(tempDir(), 'none') };
   store.writeLastMode(env, { session: 'sess-1', value: 'auto', at: now.toISOString() });
   assert.equal(fs.existsSync(env.POD_HARNESS_HOME), false);
-  assert.equal(store.readLastMode(env), null);
+  assert.equal(store.readLastMode(env, 'sess-1'), null);
 });
 
 test('a last mode with a session id that is not one is not written, and a broken file reads as none', () => {
   const h = tempHome();
   store.writeLastMode(h.env, { session: '../../x', value: 'auto', at: now.toISOString() });
   assert.deepEqual(fs.readdirSync(h.dir), []);
-  fs.writeFileSync(path.join(h.dir, 'last-mode.json'), '{ broken');
-  assert.equal(store.readLastMode(h.env), null);
-  fs.writeFileSync(path.join(h.dir, 'last-mode.json'), '{"session":"sess-1","value":7}');
-  assert.equal(store.readLastMode(h.env), null);
+  fs.mkdirSync(path.join(h.dir, 'modes'));
+  fs.writeFileSync(path.join(h.dir, 'modes', 'sess-1.json'), '{ broken');
+  assert.equal(store.readLastMode(h.env, 'sess-1'), null);
+  fs.writeFileSync(path.join(h.dir, 'modes', 'sess-1.json'), '{"value":7}');
+  assert.equal(store.readLastMode(h.env, 'sess-1'), null);
+});
+
+// ---- one mode note per session (0.2.7)
+
+const modes = (h) => fs.readdirSync(path.join(h.dir, 'modes')).sort();
+const daysAgo = (file, days) => { const t = new Date(Date.now() - days * 86400000); fs.utimesSync(file, t, t); };
+
+test('each session keeps its own mode note', () => {
+  const h = tempHome();
+  store.writeLastMode(h.env, { session: 'sess-1', value: 'auto', at: now.toISOString() });
+  store.writeLastMode(h.env, { session: 'sess-2', value: 'bypassPermissions', at: now.toISOString() });
+  assert.equal(store.readLastMode(h.env, 'sess-1').value, 'auto');
+  assert.equal(store.readLastMode(h.env, 'sess-2').value, 'bypassPermissions');
+  assert.equal(store.readLastMode(h.env, 'sess-3'), null);
+  assert.equal(store.readLastMode(h.env, '../x'), null);
+  assert.deepEqual(modes(h), ['sess-1.json', 'sess-2.json']);
+});
+
+test('a note older than seven days is removed when another is written, and a newer one is kept', () => {
+  const h = tempHome();
+  const note = (name) => path.join(h.dir, 'modes', name);
+  for (const session of ['old', 'six']) store.writeLastMode(h.env, { session, value: 'auto', at: now.toISOString() });
+  daysAgo(note('old.json'), 8);
+  daysAgo(note('six.json'), 6);
+  fs.mkdirSync(note('dir.json'));
+  fs.writeFileSync(note('notes.txt'), 'mine');
+  daysAgo(note('notes.txt'), 8);
+  store.writeLastMode(h.env, { session: 'new', value: 'auto', at: now.toISOString() });
+  assert.deepEqual(modes(h), ['dir.json', 'new.json', 'notes.txt', 'six.json']);
 });

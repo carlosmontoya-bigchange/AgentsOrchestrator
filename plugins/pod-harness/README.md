@@ -2,7 +2,7 @@
 
 A Claude Code plugin that gives a pod one way of working with Claude Code. A guided set-up collects the pod's repos, build and test commands, policies and stage checkpoints, and stores them on your machine. A pod lead can export that set-up as one file for the team. `/pod-harness:task` then runs a task through the pod's stages with that set-up.
 
-This is version 0.2.6: the set-up, and a task from intake to review. Design, planning and delivery come in later versions.
+This is version 0.2.7: the set-up, and a task from intake to review. Design, planning and delivery come in later versions.
 
 ## Install
 
@@ -64,7 +64,7 @@ Four more checkpoints always exist: a task that grew, a stage that used its budg
 - **Needs you.** When a task cannot go on by itself, it asks: the Orchestrator, a Build agent or the Reviewer needs a decision, Build changed nothing, or a loop is used up. Where nothing may be asked, as under Bypass permissions, the task waits as `blocked`, and `/pod-harness:resume <id>` with what should happen starts it again. Nothing is guessed.
 - **Permission prompts.** Agents take the permission mode of your session. The harness sets none of its own.
 - **The commands of a repo** run as you would type them, through `cmd.exe` on Windows and `/bin/sh` elsewhere, with a limit of 30 minutes for each.
-- **The hook.** The plugin has one hook. On a prompt, on an agent starting and on an agent finishing it writes the permission mode Claude reports to the task's `mode.json`, so a checkpoint knows how much to ask. After a compaction it reminds the session which task it was on. It never blocks anything. In a session with no pod-harness task it only notes the session's permission mode in one small file of `~/.pod-harness`. It reads the harness home from the environment Claude Code started in. A test home given only on the commands, with `POD_HARNESS_HOME`, is not followed: every checkpoint of such a task is asked.
+- **The hook.** The plugin has one hook. On a prompt, on an agent starting and on an agent finishing it writes the permission mode Claude reports to the task's `mode.json`, so a checkpoint knows how much to ask. After a compaction it reminds the session which task it was on. It never blocks anything. In a session with no pod-harness task it only notes the session's permission mode, in a small file for each session under `~/.pod-harness/modes`, removed after seven days unused. It reads the harness home from the environment Claude Code started in. A test home given only on the commands, with `POD_HARNESS_HOME`, is not followed: every checkpoint of such a task is asked.
 
 Not in this version: the Design and Plan stages (an M or L task goes from the work order straight to Build, and the checkpoint says so), the Deliver stage, budgets and token counts, and memory between tasks.
 
