@@ -34,6 +34,8 @@ const VERDICT = marker('verdict', 'approve[ds]?\\b|changes?\\b');
 const NEEDS_ANSWER = marker('needs an answer', 'yes\\b|no\\b');
 const EXCEPTION = marker('policy exception', '.+?\\s*$');
 const NO_EXCEPTION = /^(none\.?|n\/a|no\.?|-)$/i;
+// The Tester's line for a check it could not run here. It is carried to the review and is never a failure.
+const NOT_RUN = marker('not run here', '.+?\\s*$');
 
 // "approved" is approve, "passed" is pass, "change" is changes.
 function plain(value) {
@@ -61,7 +63,8 @@ function parseReport(text) {
   const answers = (re) => lines.flatMap((line) => { const m = re.exec(line); return m ? [plain(m[1].trim())] : []; });
   const careful = (re, wary) => { const all = answers(re); return all.includes(wary) ? wary : all[0]; };
   const exceptions = lines.flatMap((line) => { const m = EXCEPTION.exec(line); return m ? [m[1].replace(/\*+$/, '').trim()] : []; });
-  const markers = { exceptions: exceptions.filter((x) => !NO_EXCEPTION.test(x)) };
+  const notRun = lines.flatMap((line) => { const m = NOT_RUN.exec(line); return m ? [m[1].replace(/\*+$/, '').trim()] : []; });
+  const markers = { exceptions: exceptions.filter((x) => !NO_EXCEPTION.test(x)), not_run: notRun.filter((x) => !NO_EXCEPTION.test(x)) };
   for (const [key, re, wary] of [['sensitive', SENSITIVE, 'yes'], ['result', RESULT, 'fail'], ['verdict', VERDICT, 'changes'], ['needs_answer', NEEDS_ANSWER, 'yes']]) {
     const value = careful(re, wary);
     if (value !== undefined) markers[key] = value;
@@ -76,7 +79,8 @@ function parseReport(text) {
   return {
     summary,
     // A policy exception is a marker of its own and is asked through its own checkpoint.
-    questions: asked.filter((line) => !EXCEPTION.test(line)),
+    // So is a check that was not run here: it is shown with the Test stage's lines, not asked.
+    questions: asked.filter((line) => !EXCEPTION.test(line) && !NOT_RUN.test(line)),
     notes: real('Notes'),
     markers,
     lines: lines.length === 1 && lines[0] === '' ? 0 : lines.length,

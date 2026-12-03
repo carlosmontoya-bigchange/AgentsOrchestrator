@@ -97,6 +97,11 @@ test('the Reviewer says when it needs an answer, and the Orchestrator never writ
 test('each agent names its marker line', () => {
   for (const name of BUILD) assert.ok(agent(name).body.includes('`Sensitive change: yes` or `Sensitive change: no`'), name);
   assert.ok(agent('tester').body.includes('`Result: pass` or `Result: fail`'));
+  // 0.2.8: a check that cannot run here is named, and is no failure.
+  assert.ok(agent('tester').body.includes('`Not run here: <the check>: <why>`'));
+  assert.match(agent('tester').body, /is not a failure/);
+  assert.ok(agent('tester').body.includes('Write `Result: fail` only when a test or a check that ran failed'));
+  assert.equal(agent('tester').body.includes('every check held'), false);
   assert.ok(agent('reviewer').body.includes('`Verdict: approve` or `Verdict: changes`'));
   for (const name of ['orchestrator', 'explorer']) assert.equal(/Sensitive change:|Result:|Verdict:/.test(agent(name).body), false, name);
 });

@@ -11,7 +11,7 @@ const { HEADINGS, lineLimit, unique } = require('./report.js');
 const STAGE = { explorer: 'understand', orchestrator: 'understand', build: 'build', tester: 'test', reviewer: 'review' };
 const MARKER = {
   build: 'End your Evidence section with one line: `Sensitive change: yes` or `Sensitive change: no`. Say yes when the change touches money, tax or payment logic, permissions or sign-in, or a contract other code depends on.',
-  tester: 'End your Evidence section with one line: `Result: pass` or `Result: fail`.',
+  tester: 'End your Evidence section with one line: `Result: pass` or `Result: fail`. Write `Result: fail` only when a test or a check that ran failed. For a check you cannot run here, write one line under Evidence: `Not run here: <the check>: <why>`.',
   reviewer: 'End your Evidence section with one line: `Verdict: approve` or `Verdict: changes`. When the verdict is changes, add one more line: `Needs an answer: yes` when you cannot approve until a person answers a question, or `Needs an answer: no`. With yes, write that question under Questions.',
 };
 const MAX_FILES_LISTED = 60;
