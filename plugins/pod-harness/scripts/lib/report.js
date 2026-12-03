@@ -64,7 +64,7 @@ function parseReport(text) {
   const careful = (re, wary) => { const all = answers(re); return all.includes(wary) ? wary : all[0]; };
   const exceptions = lines.flatMap((line) => { const m = EXCEPTION.exec(line); return m ? [m[1].replace(/\*+$/, '').trim()] : []; });
   const notRun = lines.flatMap((line) => { const m = NOT_RUN.exec(line); return m ? [m[1].replace(/\*+$/, '').trim()] : []; });
-  const markers = { exceptions: exceptions.filter((x) => !NO_EXCEPTION.test(x)), not_run: notRun.filter((x) => !NO_EXCEPTION.test(x)) };
+  const markers = { exceptions: exceptions.filter((x) => !NO_EXCEPTION.test(x)), not_run: notRun.filter((x) => x && !NO_EXCEPTION.test(x)) };
   for (const [key, re, wary] of [['sensitive', SENSITIVE, 'yes'], ['result', RESULT, 'fail'], ['verdict', VERDICT, 'changes'], ['needs_answer', NEEDS_ANSWER, 'yes']]) {
     const value = careful(re, wary);
     if (value !== undefined) markers[key] = value;

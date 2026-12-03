@@ -186,3 +186,9 @@ test('a check that was not run here is a marker, not a question', () => {
   assert.deepEqual(r.questions, []);
   assert.deepEqual(parseReport(report()).markers.not_run, []);
 });
+
+test('an empty "Not run here" line is not a check', () => {
+  for (const line of ['Not run here: ', '**Not run here:**', 'Not run here:', '- Not run here:   ']) {
+    assert.deepEqual(parseReport(report({ Evidence: `${line}\n- Save a rate line in the app\nResult: pass` })).markers.not_run, [], JSON.stringify(line));
+  }
+});

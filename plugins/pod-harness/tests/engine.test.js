@@ -2009,3 +2009,24 @@ test('a task blocked with no question lists no answers', async () => {
   assert.deepEqual([r.action.type, r.action.status, 'choices' in r.action], ['end', 'blocked', false]);
   assert.equal(r.action.lines.some((l) => l.startsWith('Continue:') || l.startsWith('A change:')), false);
 });
+
+// ---- from the review of 0.2.8
+
+// Under Bypass permissions no review checkpoint is asked, so the closing lines are where a person sees it.
+test('a finished task names what was not run here in its closing lines', async () => {
+  const t = await handCheck();
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  assert.equal((await t.next()).action.stage, 'review');
+  writeMode(t.dir, { value: 'bypassPermissions', at: now().toISOString(), event: 'UserPromptSubmit' });
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.status], ['end', 'done']);
+  assert.ok(r.action.lines.includes(NOT_RUN), JSON.stringify(r.action.lines));
+});
+
+// The Tester is told to write pass more often now: the script's own result must still decide a failed run.
+test('a failed test run fails the round whatever the Tester writes', async () => {
+  const t = await handCheck({ setup: failingTests });
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
+});

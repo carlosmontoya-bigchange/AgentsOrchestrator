@@ -91,7 +91,11 @@ test('a blocked task takes the choice the developer\'s words ask for, or a chang
   assert.ok(blocked.length > 200);
   assert.ok(blocked.includes('`choices`'));
   assert.match(blocked, /plainly ask for what a listed choice does/);
-  assert.ok(blocked.includes('answer <id> needs_you <choice>'));
+  // A wrong change costs a round; a wrong continue drops what the developer decided. So the doubt goes to a change,
+  // and the only other answer is written out, not left as a blank to fill.
+  assert.ok(blocked.includes('answer <id> needs_you continue'));
+  assert.equal(blocked.includes('<choice>'), false);
+  assert.match(blocked, /If they also answer a question or ask for anything more, or you are not sure, it is a change\./);
   assert.match(blocked, /Never send a choice that is not listed\./);
   assert.match(blocked, /Otherwise their words are a change/);
   assert.ok(blocked.includes('answer <id> needs_you change "@<full path of the note>"'));

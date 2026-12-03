@@ -110,7 +110,9 @@ function endLines(c) {
   }
   const ran = ['understand', 'build', 'test', 'review'].filter((s) => state.round[s] > 0).map((s) => `${title(s)} ${state.round[s]} ${state.round[s] === 1 ? 'round' : 'rounds'}`);
   const open = unique(decisions(state).filter((d) => d.kind !== 'answer' && d.stage === 'build').flatMap((d) => d.questions));
-  const lines = [`Task ${state.id} is done. Size ${state.size}, ${state.path} path.`, `Stages: ${ran.join(', ')}.`, ...repos, ...reports, ...open.map((q) => `Left open in Build: ${q}`)];
+  // A check the Tester could not run here is named again: where no review checkpoint was asked, as under Bypass
+  // permissions, these lines are the only place a person is told.
+  const lines = [`Task ${state.id} is done. Size ${state.size}, ${state.path} path.`, `Stages: ${ran.join(', ')}.`, ...repos, ...reports, ...open.map((q) => `Left open in Build: ${q}`), ...(state.not_run || [])];
   if (state.round.review > 0) {
     const review = readReport(tasks.stageFile(c.dir, 'review', 'reviewer', state.round.review, 'md'));
     const left = review ? [...review.questions.map((q) => `Left open at the review: ${q}`), ...review.notes.map((n) => `Note from the review: ${n}`)] : [];
