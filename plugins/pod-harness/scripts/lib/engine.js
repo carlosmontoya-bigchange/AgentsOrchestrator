@@ -512,13 +512,18 @@ function finishTest(c, items) {
   // A missing "Result" line counts as fail.
   const failed = result.result === 'fail' || (items.length > 0 && items[0].report.markers.result !== 'pass');
   const ran = result.repos.some((r) => r.build === 'pass' || r.test === 'pass');
-  const facts = [failed ? 'The tests failed.' : ran ? 'The tests passed.' : 'No build or test command ran.', ...result.open, ...result.repos.map((r) => `${r.name}: build ${r.build}, test ${r.test}${r.missing_env ? `, not set: ${r.missing_env.join(', ')}` : ''}${r.output ? `, output in ${path.basename(r.output)}` : ''}.`)];
+  // A check the Tester could not run here is no failure. It is shown with what the run skipped, and kept for
+  // the review, where a person sees it. A round with no Tester, or one that ran every check, keeps none.
+  const notRun = items.flatMap((i) => i.report.markers.not_run || []).map((x) => `Not run here: ${x}`);
+  state.not_run = notRun;
+  const left = [...result.open, ...notRun];
+  const facts = [failed ? 'The tests failed.' : ran ? 'The tests passed.' : 'No build or test command ran.', ...left, ...result.repos.map((r) => `${r.name}: build ${r.build}, test ${r.test}${r.missing_env ? `, not set: ${r.missing_env.join(', ')}` : ''}${r.output ? `, output in ${path.basename(r.output)}` : ''}.`)];
   const again = state.returns.test < LIMITS.test;
   const reroute = !again && state.returns.reroute < LIMITS.reroute;
   const after = stageAfter(c, 'test');
   const next = !failed ? `${title(after.stage)}.` : again ? 'Back to Build with what failed.' : reroute ? 'The Orchestrator routes the task again.' : 'Nothing until you answer.';
   // What the run skipped is not a question, but the developer should see it once: it stays among the questions.
-  const report = stageReport(c, 'test', items, facts, result.open, [], next);
+  const report = stageReport(c, 'test', items, facts, left, [], next);
   // What a passing run tested is kept: a Build round that leaves it so is not tested again. A failing run keeps
   // nothing, so an earlier pass is never taken for this one.
   state.tested = failed ? null : { round: state.round.test, repos: state.testing || {} };
@@ -612,7 +617,8 @@ function reviewWaiting(c) {
     : waits || usedUp ? 'Nothing until you answer.'
       : `Build runs again with the review's findings${asks.length ? `, with the ${asks.length === 1 ? 'question' : 'questions'} left open` : ''}.`;
   // What the Test stage skipped has no checkpoint of its own: it is put before the developer here.
-  const skipped = state.round.test > 0 && fs.existsSync(resultFile(c)) ? readJson(resultFile(c)).open : [];
+  // So is a check the Tester could not run here.
+  const skipped = [...(state.round.test > 0 && fs.existsSync(resultFile(c)) ? readJson(resultFile(c)).open : []), ...(state.not_run || [])];
   // The verdict is the first line. A summary that repeats it is not shown twice; what else that line says is kept.
   const lines = item.report.summary.map((line) => line.replace(VERDICT_LINE, '')).filter((line) => line.trim() !== '');
   const report = stageReport(c, 'review', got.items, [`Verdict: ${approve ? 'approve' : 'changes'}.`, ...lines], skipped, [], next);
