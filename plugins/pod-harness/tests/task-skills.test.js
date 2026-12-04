@@ -85,6 +85,25 @@ test('task offers the pod\'s skill for a work item before Start, and starts noth
   assert.ok(text.indexOf('task.js" intake') < text.indexOf('task.js" start'));
 });
 
+test('a blocked task takes the choice the developer\'s words ask for, or a change', () => {
+  const text = skill('task');
+  const blocked = text.slice(text.indexOf('### A blocked task'), text.indexOf('### Asking nothing'));
+  assert.ok(blocked.length > 200);
+  assert.ok(blocked.includes('`choices`'));
+  assert.match(blocked, /plainly ask for what a listed choice does/);
+  // A wrong change costs a round; a wrong continue drops what the developer decided. So the doubt goes to a change,
+  // and the only other answer is written out, not left as a blank to fill.
+  assert.ok(blocked.includes('answer <id> needs_you continue'));
+  assert.equal(blocked.includes('<choice>'), false);
+  assert.match(blocked, /If they also answer a question or ask for anything more, or you are not sure, it is a change\./);
+  assert.match(blocked, /Never send a choice that is not listed\./);
+  assert.match(blocked, /Otherwise their words are a change/);
+  assert.ok(blocked.includes('answer <id> needs_you change "@<full path of the note>"'));
+  const continuing = text.slice(text.indexOf('## Continuing a task'), text.indexOf('## Plan mode'));
+  assert.match(continuing, /answer with them as "A blocked task" says/);
+  assert.match(skill('resume'), /picks one of the answers the task lists, or restarts the stage that stopped/);
+});
+
 test('task starts in Plan mode only after plan approval', () => {
   const text = skill('task');
   const plan = text.slice(text.indexOf('## Plan mode'), text.indexOf('## ', text.indexOf('## Plan mode') + 5));
@@ -159,9 +178,9 @@ test('the README documents the five commands and the Claude Code version', () =>
   assert.equal(/Phase 1 sets up only|Nothing runs tasks yet/.test(text), false, 'the README no longer says nothing runs');
 });
 
-test('plugin.json is at 0.2.7 and the marketplace describes running tasks', () => {
+test('plugin.json is at 0.2.8 and the marketplace describes running tasks', () => {
   const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
-  assert.equal(plugin.version, '0.2.7');
+  assert.equal(plugin.version, '0.2.8');
   assert.match(plugin.description, /\/pod-harness:task/);
   const market = JSON.parse(fs.readFileSync(path.join(pluginRoot, '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.match(market.plugins.find((p) => p.name === 'pod-harness').description, /task/i);
@@ -196,7 +215,9 @@ test('setup says when a permission rule starts to hold, and shows only the globs
 
 test('the README says how a task asks when it cannot go on', () => {
   const text = read('README.md');
-  assert.match(text, /This is version 0\.2\.7/);
+  assert.match(text, /This is version 0\.2\.8/);
+  assert.match(text, /\*\*Loops\.\*\*[^\n]*A check the Tester cannot run here is not a failure: it is listed as "Not run here" and shown at the review\./);
+  assert.match(text, /\*\*Needs you\.\*\*[^\n]*Its closing lines list the answers it takes, and your words can pick one\./);
   assert.match(text, /\*\*Your pod's skill for work items\.\*\*[^\n]*`"intake": \["<plugin>:<skill>"\]`[^\n]*Manual and Accept edits[^\n]*one line[^\n]*writes nothing to the tracker[^\n]*A base that names it needs pod-harness 0\.2\.6 or later on every member's machine\./);
   assert.match(text, /\*\*A review that waits for you\.\*\*[^\n]*asks at once[^\n]*no plain Continue[^\n]*what you left open since your last answer/);
   assert.match(text, /The first step of a task says which mode the harness read\. If no mode is known yet, the step after its first agent says it\./);

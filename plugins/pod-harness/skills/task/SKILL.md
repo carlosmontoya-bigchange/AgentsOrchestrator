@@ -30,7 +30,7 @@ The request: $ARGUMENTS
 
 If the request starts with `resume ` and a task id, a task is already running. Skip Plan mode, Intake and Start, and go to the Loop with that id.
 
-If words follow the task id, they are the developer's answer to a task that waits for one. Use them only when the task is `blocked` or shows a "Needs you" question: send them as the change note without asking again. At any other question, raise the dialog as usual.
+If words follow the task id, they are the developer's answer to a task that waits for one. Use them only when the task is `blocked` or shows a "Needs you" question: answer with them as "A blocked task" says, without asking again. At any other question, raise the dialog as usual.
 
 ## Plan mode
 
@@ -107,13 +107,21 @@ An option that is not offered is never sent. A "Needs you" question is the task 
 
 ### A blocked task
 
-A task is `blocked` when it needs the developer and nothing may be asked, as under Bypass permissions. Show `lines`: they say why it stopped. Do not guess an answer. When the developer says what should happen, write their words to a new note file in the task folder and run:
+A task is `blocked` when it needs the developer and nothing may be asked, as under Bypass permissions. Show `lines`: they say why it stopped and which answers it takes. `choices` lists those answers, each with what it does. Do not guess an answer. When the developer says what should happen:
+
+- If their words plainly ask for what a listed choice does and nothing more, such as "go to Review" where Continue starts the Review, send `continue`. Never send a choice that is not listed. If they also answer a question or ask for anything more, or you are not sure, it is a change.
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/task.js" answer <id> needs_you continue
+```
+
+- Otherwise their words are a change. Write them to a new note file in the task folder and run:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/scripts/task.js" answer <id> needs_you change "@<full path of the note>"
 ```
 
-Then run `next` again: the stage that stopped runs again with the note.
+Then run `next` again. After a change, the stage that stopped runs again with the note.
 
 ### Asking nothing
 

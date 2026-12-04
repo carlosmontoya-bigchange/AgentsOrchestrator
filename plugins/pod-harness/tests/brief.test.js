@@ -245,6 +245,8 @@ test('each kind is told its marker line', () => {
   const part = (kind, extra) => section(renderBrief(kind, f.ctx(extra)), 'Your part');
   assert.ok(part('build', { entry: f.entries[0] }).includes('`Sensitive change: yes` or `Sensitive change: no`'));
   assert.ok(part('tester').includes('`Result: pass` or `Result: fail`'));
+  assert.ok(part('tester').includes('Write `Result: fail` only when a test or a check that ran failed'));
+  assert.ok(part('tester').includes('`Not run here: <the check>: <why>`'));
   assert.ok(part('reviewer').includes('`Verdict: approve` or `Verdict: changes`'));
   for (const kind of ['orchestrator', 'explorer']) assert.equal(/Sensitive change|Result:|Verdict:/.test(part(kind)), false, kind);
 });

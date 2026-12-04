@@ -1896,3 +1896,137 @@ test('under Don\'t ask and when quiet a review that needs an answer parks the ta
   const b = (await reviewed(quiet, WAITS)).r;
   assert.deepEqual([b.action.type, b.action.status, quiet.state().round.build], ['end', 'blocked', 1]);
 });
+
+// ---- a check the Tester could not run here (0.2.8)
+
+const HAND = 'Save a rate line in the app.';
+const NOT_RUN = `Not run here: ${HAND}: needs a running app`;
+// A full-path task whose work order lists a hand check: Build done, the script run passed, the Tester dispatched.
+async function handCheck(opts) {
+  const t = await task(FULL, opts);
+  await understood(t, order({ checks: [HAND] }));
+  assert.equal((await t.next()).action.stage, 'build');
+  build(t);
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.waves[0][0].key, 'tester');
+  return t;
+}
+const tester = (t, evidence) => t.report('test', 'tester', rep({ evidence }));
+
+test('a check the Tester could not run here does not fail the round and is shown at the review', async () => {
+  const t = await handCheck();
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.stage, t.state().round.build], ['dispatch', 'review', 1], JSON.stringify(r.action));
+  assert.ok(r.show[0].lines.includes(NOT_RUN), JSON.stringify(r.show[0].lines));
+  assert.ok(read(r.show[0].report).includes(NOT_RUN));
+  assert.deepEqual(t.state().not_run, [NOT_RUN]);
+  writeMode(t.dir, { value: 'auto', at: now().toISOString(), event: 'UserPromptSubmit' }); // Auto asks only when something is left to decide
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
+  const asked = await t.next();
+  assert.deepEqual([asked.action.type, asked.action.checkpoint], ['ask', 'review_result'], 'Auto asks: something is left for a person');
+  assert.ok(asked.action.summary.includes(`- ${NOT_RUN}\n`), asked.action.summary);
+  t.answer('review_result', 'continue');
+  assert.equal((t.state().decisions || []).some((d) => d.kind === 'left-open'), false, 'it is shown, not kept as a question left open');
+});
+
+test('Result: fail still fails the round, with or without a check that was not run', async () => {
+  const t = await handCheck();
+  tester(t, `${NOT_RUN}\nResult: fail`);
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
+  const none = await handCheck();
+  tester(none, NOT_RUN);
+  assert.deepEqual([(await none.next()).action.stage, none.state().round.build], ['build', 2], 'no Result line counts as fail');
+});
+
+test('what was not run is forgotten when a later Test round runs every check', async () => {
+  const t = await handCheck();
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: changes' }));
+  t.answer((await t.next()).action.checkpoint, 'continue');
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
+  build(t);
+  assert.equal((await t.next()).action.type, 'run');
+  await t.runTests();
+  assert.equal((await t.next()).action.waves[0][0].key, 'tester');
+  tester(t, 'Result: pass');
+  assert.equal((await t.next()).action.stage, 'review');
+  assert.deepEqual(t.state().not_run, []);
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
+  assert.equal((await t.next()).action.summary.includes('Not run here'), false);
+});
+
+test('what was not run is still shown when the Test stage is skipped', async () => {
+  const t = await handCheck();
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  assert.equal((await t.next()).action.stage, 'review');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: changes' }));
+  t.answer((await t.next()).action.checkpoint, 'continue');
+  assert.equal((await t.next()).action.stage, 'build');
+  t.report('build', 'backend', NOTHING());
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.test], ['review', 1], 'no file changed: the tests are not run again');
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
+  assert.ok((await t.next()).action.summary.includes(`- ${NOT_RUN}\n`));
+});
+
+// ---- a blocked task says which answers it takes (0.2.8)
+
+const BYPASS = { mode: 'bypassPermissions' };
+
+test('a task that waits says which answers it takes', async () => {
+  const t = await sentBackByTests(BYPASS);
+  t.report('build', 'backend', NOTHING());
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.status], ['end', 'blocked']);
+  assert.deepEqual(r.action.choices, [
+    { choice: 'continue', label: 'Continue', description: 'Review starts, with the failing tests on record.' },
+    { choice: 'change', label: 'Continue with a change', description: 'Build runs again with your answer.' },
+  ]);
+  assert.ok(r.action.lines.includes('Continue: Review starts, with the failing tests on record.'), JSON.stringify(r.action.lines));
+  assert.ok(r.action.lines.includes('A change: Build runs again with your answer.'));
+  assert.equal(r.action.lines.some((l) => l.includes('Stop here')), false);
+  t.answer('needs_you', 'continue');
+  assert.equal((await t.next()).action.stage, 'review');
+});
+
+test('a waiting question with no Continue lists only the change', async () => {
+  const t = await task(TRIVIAL, BYPASS);
+  await t.next();
+  const { r } = await reviewed(t, WAITS);
+  assert.deepEqual([r.action.type, r.action.status, r.action.choices.map((x) => x.choice)], ['end', 'blocked', ['change']]);
+  assert.equal(r.action.lines.some((l) => l.startsWith('Continue:')), false);
+  assert.ok(r.action.lines.some((l) => l.startsWith('A change: ')));
+  assert.throws(() => t.answer('needs_you', 'continue'), (e) => e.code === 'bad-choice');
+});
+
+test('a task blocked with no question lists no answers', async () => {
+  const t = await task(TRIVIAL);
+  await t.next();
+  writeState(t.dir, { ...t.state(), status: 'blocked', blocked: 'An older reason.', asking: null });
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.status, 'choices' in r.action], ['end', 'blocked', false]);
+  assert.equal(r.action.lines.some((l) => l.startsWith('Continue:') || l.startsWith('A change:')), false);
+});
+
+// ---- from the review of 0.2.8
+
+// Under Bypass permissions no review checkpoint is asked, so the closing lines are where a person sees it.
+test('a finished task names what was not run here in its closing lines', async () => {
+  const t = await handCheck();
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  assert.equal((await t.next()).action.stage, 'review');
+  writeMode(t.dir, { value: 'bypassPermissions', at: now().toISOString(), event: 'UserPromptSubmit' });
+  t.report('review', 'reviewer', rep({ evidence: 'Verdict: approve' }));
+  const r = await t.next();
+  assert.deepEqual([r.action.type, r.action.status], ['end', 'done']);
+  assert.ok(r.action.lines.includes(NOT_RUN), JSON.stringify(r.action.lines));
+});
+
+// The Tester is told to write pass more often now: the script's own result must still decide a failed run.
+test('a failed test run fails the round whatever the Tester writes', async () => {
+  const t = await handCheck({ setup: failingTests });
+  tester(t, `${NOT_RUN}\nResult: pass`);
+  assert.deepEqual([(await t.next()).action.stage, t.state().round.build], ['build', 2]);
+});

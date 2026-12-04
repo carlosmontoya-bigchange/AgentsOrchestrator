@@ -26,7 +26,7 @@ test('a full report parses: summary, questions, notes and the three markers', ()
   assert.deepEqual(r.questions, ['Should the index be unique?', 'Which label text do you want?']);
   assert.deepEqual(r.notes, ['Run the script once on a scratch database.']);
   assert.equal('openPoints' in r, false);
-  assert.deepEqual(r.markers, { sensitive: 'no', result: 'pass', verdict: 'approve', exceptions: [] });
+  assert.deepEqual(r.markers, { sensitive: 'no', result: 'pass', verdict: 'approve', exceptions: [], not_run: [] });
   assert.deepEqual(r.problems, []);
   assert.equal(r.lines, report({ Evidence: 'a\nb\nc', Questions: 'a\nb', Notes: 'c' }).trimEnd().split('\n').length);
 });
@@ -36,7 +36,7 @@ test('markers are read without regard to case and only at the start of a line', 
   assert.equal(parseReport(report({ Evidence: 'The Verdict: approve' })).markers.verdict, undefined);
   assert.equal(parseReport(report({ Evidence: '- **Result:** fail' })).markers.result, 'fail');
   assert.equal(parseReport(report({ Evidence: 'Sensitive change: maybe' })).markers.sensitive, undefined);
-  assert.deepEqual(parseReport(report()).markers, { exceptions: [] });
+  assert.deepEqual(parseReport(report()).markers, { exceptions: [], not_run: [] });
 });
 
 test('a marker written twice with two answers is read as the careful one', () => {
@@ -172,4 +172,23 @@ test('the Reviewer\'s "Needs an answer" line is read, and yes counts when it is 
   assert.equal(r('Needs an answer: no\nNeeds an answer: yes'), 'yes');
   assert.equal(r('Verdict: changes'), undefined);
   assert.equal(r('The review needs an answer: yes'), undefined, 'only at the start of a line');
+});
+
+// ---- a check the Tester could not run here (0.2.8)
+
+test('a check that was not run here is a marker, not a question', () => {
+  const r = parseReport(report({
+    Evidence: 'Not run here: Save a rate line in the app: needs a running app\n- **Not run here:** Switch the flag: no flag access\nNot run here: none\nResult: pass',
+    Questions: 'Not run here: Ask the customer: no test customer',
+  }));
+  assert.deepEqual(r.markers.not_run, ['Save a rate line in the app: needs a running app', 'Switch the flag: no flag access', 'Ask the customer: no test customer']);
+  assert.equal(r.markers.result, 'pass');
+  assert.deepEqual(r.questions, []);
+  assert.deepEqual(parseReport(report()).markers.not_run, []);
+});
+
+test('an empty "Not run here" line is not a check', () => {
+  for (const line of ['Not run here: ', '**Not run here:**', 'Not run here:', '- Not run here:   ']) {
+    assert.deepEqual(parseReport(report({ Evidence: `${line}\n- Save a rate line in the app\nResult: pass` })).markers.not_run, [], JSON.stringify(line));
+  }
 });
